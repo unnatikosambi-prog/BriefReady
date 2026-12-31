@@ -26,16 +26,35 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function hasValidUpstashConfig(): {
+  configured: boolean;
+  url: string | null;
+  token: string | null;
+} {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (
+    !url ||
+    !token ||
+    !/^https?:\/\/.+/i.test(url) ||
+    url.includes('your_upstash') ||
+    url.includes('your-instance') ||
+    token.includes('your_upstash')
+  ) {
+    return { configured: false, url: null, token: null };
+  }
+  return { configured: true, url: url.replace(/\/$/, ''), token };
+}
+
 export function getServerGuardConfig(): ServerGuardConfig {
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const upstash = hasValidUpstashConfig();
 
   return {
     ipLimitPerMinute: parsePositiveInt(process.env.BRIEFREADY_IP_LIMIT_PER_MIN, 8),
     dailyBudget: parsePositiveInt(process.env.BRIEFREADY_DAILY_BUDGET, 250),
     cacheTtlMs: 10 * 60 * 1000,
     maxCacheEntries: 100,
-    persistentStoreConfigured: Boolean(redisUrl && redisToken),
+    persistentStoreConfigured: upstash.configured,
   };
 }
 
@@ -115,27 +134,34 @@ export async function runWithInFlightDedup(
 
 async function runUpstashPipeline(
   commands: Array<Array<string | number>>
-): Promise<Array<{ result?: unknown }> | null> {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (!url || !token) return null;
+): Promise<Array<{ result?: unknown; error?: string }> | null> {
+  const upstash = hasValidUpstashConfig();
+  if (!upstash.configured || !upstash.url || !upstash.token) return null;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2500);
   try {
-    const res = await fetch(`${url.replace(/\/$/, '')}/pipeline`, {
+    const res = await fetch(`${upstash.url}/pipeline`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${upstash.token}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(commands),
       signal: controller.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) {
+      console.warn(`[BriefReady Guard] Upstash REST status=${res.status}; using in-memory fallback.`);
+      return null;
+    }
     const data = await res.json();
-    return Array.isArray(data) ? data : null;
+    if (!Array.isArray(data) || data.some((entry) => entry && typeof entry === 'object' && 'error' in entry && entry.error)) {
+      console.warn('[BriefReady Guard] Upstash REST command error; using in-memory fallback.');
+      return null;
+    }
+    return data;
   } catch {
+    console.warn('[BriefReady Guard] Upstash REST unreachable; using in-memory fallback.');
     return null;
   } finally {
     clearTimeout(timer);

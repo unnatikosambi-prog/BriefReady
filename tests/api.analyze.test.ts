@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as analyzePost } from '@/app/api/analyze/route';
 import {
   GeminiExtractionError,
@@ -11,7 +11,9 @@ import {
   _resetGuardStateForTests,
   buildExtractionCacheKey,
   checkAndConsumeDailyBudget,
+  checkIpRateLimit,
   getCachedExtraction,
+  getServerGuardConfig,
   hashClientIp,
   runWithInFlightDedup,
   setCachedExtraction,
@@ -20,6 +22,10 @@ import {
 describe('API Validation, Security Protections, Rate Limits & Error Handling', () => {
   beforeEach(() => {
     _resetGuardStateForTests();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('rejects empty and overly long inputs at the schema boundary (5,000 char cap)', () => {
@@ -235,5 +241,86 @@ describe('API Validation, Security Protections, Rate Limits & Error Handling', (
     expect(getConfiguredMaxOutputTokens()).toBe(4096);
     if (prevMax !== undefined) process.env.GEMINI_MAX_OUTPUT_TOKENS = prevMax;
     else delete process.env.GEMINI_MAX_OUTPUT_TOKENS;
+  });
+
+  it('uses Upstash Redis REST pipeline for distributed IP rate limit and daily budget and ignores placeholder values', async () => {
+    const prevUrl = process.env.UPSTASH_REDIS_REST_URL;
+    const prevToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const prevLimit = process.env.BRIEFREADY_IP_LIMIT_PER_MIN;
+    const prevBudget = process.env.BRIEFREADY_DAILY_BUDGET;
+
+    try {
+      // Unedited placeholders must NOT enable Redis fetch calls
+      process.env.UPSTASH_REDIS_REST_URL = 'your_upstash_redis_rest_url_here';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'your_upstash_redis_rest_token_here';
+      expect(getServerGuardConfig().persistentStoreConfigured).toBe(false);
+
+      // Valid Upstash REST config enables persistent distributed counters
+      process.env.UPSTASH_REDIS_REST_URL = 'https://test-briefready.upstash.io';
+      process.env.UPSTASH_REDIS_REST_TOKEN = 'test_redis_token_123';
+      process.env.BRIEFREADY_IP_LIMIT_PER_MIN = '2';
+      process.env.BRIEFREADY_DAILY_BUDGET = '5';
+
+      const config = getServerGuardConfig();
+      expect(config.persistentStoreConfigured).toBe(true);
+
+      const seenCommands: Array<{ url: string; auth: string | null; body: unknown }> = [];
+      let rlCounter = 0;
+      let dailyCounter = 4;
+
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        const headers = new Headers(init?.headers);
+        const body = JSON.parse(String(init?.body ?? '[]'));
+        seenCommands.push({ url, auth: headers.get('Authorization'), body });
+
+        const key = String(body?.[0]?.[1] ?? '');
+        if (key.startsWith('br:rl:')) {
+          rlCounter++;
+          return new Response(JSON.stringify([{ result: rlCounter }, { result: 1 }]), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        dailyCounter++;
+        return new Response(JSON.stringify([{ result: dailyCounter }, { result: 1 }]), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      });
+
+      const rl1 = await checkIpRateLimit('198.51.100.77', config);
+      const rl2 = await checkIpRateLimit('198.51.100.77', config);
+      const rl3 = await checkIpRateLimit('198.51.100.77', config);
+      expect(rl1).toMatchObject({ allowed: true, persistent: true });
+      expect(rl2).toMatchObject({ allowed: true, persistent: true });
+      expect(rl3).toMatchObject({ allowed: false, persistent: true });
+
+      const b1 = await checkAndConsumeDailyBudget(config);
+      const b2 = await checkAndConsumeDailyBudget(config);
+      expect(b1).toMatchObject({ allowed: true, count: 5, limit: 5, persistent: true });
+      expect(b2).toMatchObject({ allowed: false, count: 6, limit: 5, persistent: true });
+
+      expect(seenCommands[0].url).toBe('https://test-briefready.upstash.io/pipeline');
+      expect(seenCommands[0].auth).toBe('Bearer test_redis_token_123');
+      // Raw IP must never appear inside Redis keys
+      expect(JSON.stringify(seenCommands)).not.toContain('198.51.100.77');
+
+      // Graceful fallback when Upstash REST fails (HTTP 500)
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response('upstream error', { status: 500 })
+      );
+      const fallbackRes = await checkIpRateLimit('198.51.100.88', config);
+      expect(fallbackRes).toMatchObject({ allowed: true, persistent: false });
+    } finally {
+      if (prevUrl !== undefined) process.env.UPSTASH_REDIS_REST_URL = prevUrl;
+      else delete process.env.UPSTASH_REDIS_REST_URL;
+      if (prevToken !== undefined) process.env.UPSTASH_REDIS_REST_TOKEN = prevToken;
+      else delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      if (prevLimit !== undefined) process.env.BRIEFREADY_IP_LIMIT_PER_MIN = prevLimit;
+      else delete process.env.BRIEFREADY_IP_LIMIT_PER_MIN;
+      if (prevBudget !== undefined) process.env.BRIEFREADY_DAILY_BUDGET = prevBudget;
+      else delete process.env.BRIEFREADY_DAILY_BUDGET;
+    }
   });
 });
