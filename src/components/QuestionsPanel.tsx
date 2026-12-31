@@ -62,11 +62,11 @@ export function QuestionsPanel({
   const selectedQuestions = questions.filter((q) => selectedIds.has(q.id));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="mx-auto max-w-3xl space-y-5 animate-reveal">
       {/* Header & Copy Controls */}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
-          <h1 className="text-lg font-semibold text-slate-950">
+          <h1 className="font-display text-2xl font-medium text-slate-950">
             Client clarification questions ({questions.length})
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
@@ -207,12 +207,12 @@ export function QuestionsPanel({
                         <button
                           type="button"
                           onClick={() => onInspectRequirement(q.relatedRequirementId!)}
-                          className="text-xs font-medium text-teal-800 hover:underline cursor-pointer shrink-0"
+                          className="text-left text-xs font-medium text-teal-800 hover:underline cursor-pointer break-words max-w-full"
                         >
                           Relates to: {q.relatedRequirementTitle} →
                         </button>
                       ) : (
-                        <span className="text-xs text-slate-500 shrink-0">
+                        <span className="text-xs text-slate-500 break-words max-w-full">
                           Relates to: {q.relatedRequirementTitle}
                         </span>
                       )}

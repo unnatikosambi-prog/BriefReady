@@ -14,6 +14,9 @@
     "test:e2e": "node tests/e2e.browser.mjs"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "^6.0.2",
+    "@fontsource/newsreader": "^6.0.3",
+    "@fontsource/plus-jakarta-sans": "^6.0.2",
     "@google/genai": "^1.0.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.0",

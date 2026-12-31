@@ -54,7 +54,7 @@ export function BriefEditorPanel({
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="mx-auto max-w-3xl space-y-5 animate-reveal">
       {/* Document Actions Bar */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-600">
@@ -118,7 +118,7 @@ export function BriefEditorPanel({
             value={brief.projectLabel}
             onChange={(e) => onUpdateProjectLabel(e.target.value)}
             aria-label="Brief document title"
-            className="w-full bg-transparent text-2xl font-semibold tracking-tight text-slate-950 border-b border-transparent hover:border-slate-200 focus:border-teal-700 focus:outline-none py-0.5"
+            className="font-display w-full bg-transparent text-2xl sm:text-3xl font-medium tracking-tight text-slate-950 border-b border-transparent hover:border-slate-200 focus:border-teal-700 focus:outline-none py-0.5"
           />
 
           <p className="text-xs text-slate-500">

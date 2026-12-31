@@ -36,11 +36,11 @@ export function DomainChecklistPanel({
   ).length;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="mx-auto max-w-4xl space-y-5 animate-reveal">
       {/* Editorial Disclosure Header */}
       <div className="border-b border-slate-200 pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h1 className="text-lg font-semibold text-slate-950">
+          <h1 className="font-display text-2xl font-medium text-slate-950">
             {domain} clarification checklist
           </h1>
           <span className="text-xs text-slate-500">

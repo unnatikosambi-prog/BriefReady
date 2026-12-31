@@ -270,7 +270,7 @@ export function SplitEvidenceView({
   ).length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-reveal">
       {/* Calm Editorial Verification Summary & Filter Strip */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div className="flex flex-wrap items-center gap-1.5">

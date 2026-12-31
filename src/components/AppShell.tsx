@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-import { RotateCcw } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, RotateCcw } from 'lucide-react';
 import type { AnalysisResponse } from '@/lib/types';
 
 export type WorkspaceTab = 'intake' | 'evidence' | 'brief' | 'questions' | 'checklist';
@@ -54,18 +55,14 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8f7f4] text-slate-900">
-      {/* Sleek Midnight Navy Editorial Header */}
-      <header className="no-print sticky top-0 z-30 bg-[#0b1628] text-slate-100 border-b border-slate-800">
+    <div className="min-h-screen flex flex-col bg-[#faf8f4] text-slate-900">
+      {/* Strong Midnight Navy Application Header */}
+      <header className="no-print sticky top-0 z-30 bg-[#0a1628] text-slate-100 border-b border-slate-800">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
-          <div className="flex h-14 items-center justify-between gap-4">
-            {/* Brand Identity */}
+          <div className="flex h-15 items-center justify-between gap-4">
+            {/* Brand + Context */}
             <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={onResetToIntake}
-                className="flex items-center gap-2.5 text-left cursor-pointer group"
-              >
+              <Link href="/" className="flex items-center gap-2.5 group shrink-0">
                 <span className="flex h-7 w-7 items-center justify-center rounded border border-teal-400/30 bg-teal-500/15 text-teal-300">
                   <svg
                     viewBox="0 0 24 24"
@@ -83,26 +80,27 @@ export function AppShell({
                 <span className="text-sm font-semibold tracking-tight text-white group-hover:text-teal-300 transition-colors">
                   BriefReady
                 </span>
-              </button>
+              </Link>
+
+              <span className="hidden sm:inline text-slate-600">/</span>
 
               {analysis ? (
-                <>
-                  <span className="hidden sm:inline text-slate-600">/</span>
-                  <span className="hidden sm:inline truncate max-w-[220px] text-xs font-medium text-slate-200">
+                <div className="hidden sm:flex items-center gap-2 min-w-0">
+                  <span className="truncate max-w-[220px] text-xs font-medium text-slate-200">
                     {analysis.projectLabel}
                   </span>
                   <span className="hidden md:inline rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[11px] text-slate-300">
                     {analysis.domain}
                   </span>
-                </>
+                </div>
               ) : (
-                <span className="hidden sm:inline text-xs text-slate-400 border-l border-slate-700 pl-3">
-                  Evidence-linked requirement verification
+                <span className="hidden sm:inline text-xs font-medium text-slate-300">
+                  Verification Workspace
                 </span>
               )}
             </div>
 
-            {/* Desktop Document Tabs (shown once an analysis is active) */}
+            {/* Desktop Workspace View Tabs */}
             {analysis && (
               <nav
                 aria-label="Workspace views"
@@ -138,7 +136,7 @@ export function AppShell({
               </nav>
             )}
 
-            {/* Right Controls */}
+            {/* Right Actions */}
             <div className="flex items-center gap-2 shrink-0">
               {analysis ? (
                 <>
@@ -158,7 +156,7 @@ export function AppShell({
                     onClick={onResetToIntake}
                     className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                       activeTab === 'intake'
-                        ? 'bg-teal-600 text-white'
+                        ? 'bg-[#0f766e] text-white'
                         : 'border border-slate-700 text-slate-200 hover:bg-slate-800'
                     }`}
                   >
@@ -166,14 +164,18 @@ export function AppShell({
                   </button>
                 </>
               ) : (
-                <span className="text-[11px] text-slate-400 hidden sm:inline">
-                  Verbatim source preserved
-                </span>
+                <Link
+                  href="/"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 hover:text-white transition-colors"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Product overview
+                </Link>
               )}
             </div>
           </div>
 
-          {/* Mobile / Tablet Navigation Bar */}
+          {/* Mobile / Tablet View Navigation */}
           {analysis && (
             <nav
               aria-label="Mobile workspace navigation"
@@ -184,7 +186,7 @@ export function AppShell({
                 onClick={onResetToIntake}
                 className={`shrink-0 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
                   activeTab === 'intake'
-                    ? 'bg-teal-600 text-white'
+                    ? 'bg-[#0f766e] text-white'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
@@ -200,7 +202,7 @@ export function AppShell({
                     onClick={() => onSelectTab(tab.id)}
                     className={`shrink-0 inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium cursor-pointer ${
                       isActive
-                        ? 'bg-teal-600 text-white'
+                        ? 'bg-[#0f766e] text-white'
                         : 'text-slate-300 hover:text-white'
                     }`}
                   >
@@ -214,7 +216,7 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Main Content Canvas */}
+      {/* Main Workspace Canvas */}
       <main className="flex-1 w-full mx-auto max-w-[1440px] px-4 sm:px-6 py-6 sm:py-8">
         {children}
       </main>
