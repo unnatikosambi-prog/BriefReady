@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Check, Copy, Download, Lock, Pencil, Printer } from 'lucide-react';
+import { copyToClipboardWithFallback } from '@/lib/clipboard';
 import {
   formatBriefSectionAsText,
   formatCompleteBriefAsMarkdown,
@@ -22,14 +23,16 @@ export function BriefEditorPanel({
   onInspectRequirement,
 }: BriefEditorPanelProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState<boolean>(false);
 
   const copyToClipboard = async (content: string, key: string) => {
-    try {
-      await navigator.clipboard.writeText(content);
+    const ok = await copyToClipboardWithFallback(content);
+    if (ok) {
+      setCopyFailed(false);
       setCopiedKey(key);
       setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
-    } catch {
-      // Clipboard fallback ignored
+    } else {
+      setCopyFailed(true);
     }
   };
 
@@ -62,6 +65,11 @@ export function BriefEditorPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {copyFailed && (
+            <span className="text-[11px] font-medium text-rose-700">
+              Clipboard blocked — use Export .md
+            </span>
+          )}
           <button
             type="button"
             onClick={() => copyToClipboard(formatCompleteBriefAsMarkdown(brief), 'COMPLETE')}

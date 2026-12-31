@@ -92,6 +92,7 @@ export function assembleVerifiedAnalysis(args: {
     projectLabel: projectLabel || `Untitled ${domain} Brief`,
     domain,
     originalRequest,
+    projectSummary: extraction.projectSummary,
     modelUsed,
     preAnalysis,
     requirements,

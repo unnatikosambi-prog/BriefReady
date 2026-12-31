@@ -4,7 +4,14 @@ import type { PreAnalysisResult, ProjectDomain } from '../types';
 import { buildExtractionPrompt, SYSTEM_INSTRUCTION } from './prompt';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_TIMEOUT_MS = 30_000;
+const GEMINI_TIMEOUT_MS = 25_000;
+
+function sanitizeUpstreamMessage(raw: string): string {
+  return raw
+    .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, '[REDACTED_API_KEY]')
+    .slice(0, 240);
+}
 
 export type GeminiErrorCode =
   | 'MISSING_API_KEY'
@@ -266,7 +273,7 @@ export async function extractRequirementsWithGemini(args: {
     ) {
       throw new GeminiExtractionError(
         'TIMEOUT',
-        'AI extraction timed out after 30 seconds. Please try analyzing again.',
+        'AI extraction timed out after 25 seconds. Please try analyzing again.',
         504,
         model
       );
@@ -292,7 +299,7 @@ export async function extractRequirementsWithGemini(args: {
 
     throw new GeminiExtractionError(
       'UPSTREAM_ERROR',
-      `Gemini API request failed: ${message}`,
+      `Gemini API request failed: ${sanitizeUpstreamMessage(message)}`,
       502,
       model
     );

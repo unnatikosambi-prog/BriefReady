@@ -394,17 +394,28 @@ export function detectContradictionsAndTensions(
   const heavyScopeMatch = originalText.match(
     /\b(?:complete\s+e[-\s]?commerce(?:\s+platform)?|like\s+amazon|multi[-\s]?vendor|marketplace|full\s+platform|full[-\s]?featured\s+(?:app|platform|website)|e[-\s]?commerce\s+platform)\b/i
   );
+  const multiDeliverableScopeText =
+    !heavyScopeMatch && preAnalysis.deliverablePhrases.length >= 4
+      ? `${preAnalysis.deliverablePhrases[0].matchedText} + ${preAnalysis.deliverablePhrases.length - 1} more modules`
+      : null;
+  const heavyScopeLabel = heavyScopeMatch?.[0] ?? multiDeliverableScopeText;
+  const heavyScopeQuote = heavyScopeMatch?.[0] ?? preAnalysis.deliverablePhrases[0]?.matchedText ?? null;
   const budgetCap = preAnalysis.scopeRestrictions.find((s) => s.kind === 'BUDGET_CAP');
   const timelinePressure = preAnalysis.scopeRestrictions.find((s) => s.kind === 'TIMELINE_PRESSURE');
 
-  if (heavyScopeMatch && budgetCap && !isDuplicateConflict(results, heavyScopeMatch[0], budgetCap.matchedText)) {
-    const evA = verifyEvidenceQuote(originalText, heavyScopeMatch[0]);
+  if (
+    heavyScopeLabel &&
+    heavyScopeQuote &&
+    budgetCap &&
+    !isDuplicateConflict(results, heavyScopeQuote, budgetCap.matchedText)
+  ) {
+    const evA = verifyEvidenceQuote(originalText, heavyScopeQuote);
     const evB = verifyEvidenceQuote(originalText, budgetCap.matchedText);
     const affected = findMatchingRequirementIds(
       requirements,
       evA.startIndex,
       evA.endIndex,
-      /\be-commerce|platform|budget|affordable\b/i
+      /\be-commerce|platform|budget|affordable|sasta\b/i
     );
 
     results.push({
@@ -412,16 +423,16 @@ export function detectContradictionsAndTensions(
       kind: 'SCOPE_TENSION',
       severity: 'HIGH',
       subtype: 'BUDGET_SCOPE_TENSION',
-      title: 'Scope tension: Full platform ambition vs. tight budget constraint',
+      title: 'Scope tension: Broad scope ambition vs. tight budget constraint',
       explanation:
-        'This is not a logical contradiction, but broad platform scope ("' +
-        heavyScopeMatch[0] +
+        'This is not a logical contradiction, but broad scope ("' +
+        heavyScopeLabel +
         '") paired with an aggressive cost constraint ("' +
         budgetCap.matchedText +
         '") creates delivery feasibility risk unless Phase 1 scope is narrowed.',
       statementA: {
-        quote: evA.matchedText ?? heavyScopeMatch[0],
-        label: 'Broad platform scope',
+        quote: evA.matchedText ?? heavyScopeQuote,
+        label: 'Broad scope',
         evidence: evA,
       },
       statementB: {
@@ -437,17 +448,18 @@ export function detectContradictionsAndTensions(
   }
 
   if (
-    heavyScopeMatch &&
+    heavyScopeLabel &&
+    heavyScopeQuote &&
     timelinePressure &&
-    !isDuplicateConflict(results, heavyScopeMatch[0], timelinePressure.matchedText)
+    !isDuplicateConflict(results, heavyScopeQuote, timelinePressure.matchedText)
   ) {
-    const evA = verifyEvidenceQuote(originalText, heavyScopeMatch[0]);
+    const evA = verifyEvidenceQuote(originalText, heavyScopeQuote);
     const evB = verifyEvidenceQuote(originalText, timelinePressure.matchedText);
     const affected = findMatchingRequirementIds(
       requirements,
       evA.startIndex,
       evA.endIndex,
-      /\be-commerce|platform|deadline|tomorrow|launch\b/i
+      /\be-commerce|platform|deadline|tomorrow|launch|din\b/i
     );
 
     results.push({
@@ -455,11 +467,11 @@ export function detectContradictionsAndTensions(
       kind: 'SCOPE_TENSION',
       severity: 'HIGH',
       subtype: 'TIMELINE_SCOPE_TENSION',
-      title: 'Scope tension: Multi-module platform vs. immediate turnaround',
-      explanation: `Building "${heavyScopeMatch[0]}" alongside "${timelinePressure.matchedText}" is a severe schedule tension rather than a logical contradiction; MVP phasing must be agreed upfront.`,
+      title: 'Scope tension: Multi-module scope vs. urgent turnaround',
+      explanation: `Delivering "${heavyScopeLabel}" alongside "${timelinePressure.matchedText}" is a schedule tension rather than a logical contradiction; MVP phasing must be agreed upfront.`,
       statementA: {
-        quote: evA.matchedText ?? heavyScopeMatch[0],
-        label: 'Broad platform scope',
+        quote: evA.matchedText ?? heavyScopeQuote,
+        label: 'Broad scope',
         evidence: evA,
       },
       statementB: {
@@ -469,7 +481,7 @@ export function detectContradictionsAndTensions(
       },
       affectedRequirementIds: Array.from(new Set(affected)),
       clarificationQuestion:
-        'Since a complete platform cannot realistically ship on that timeline, would you prefer a phased launch (e.g., landing page/catalog first) or an adjusted target launch date?',
+        'Since multi-module scope cannot realistically ship on that timeline, would you prefer a phased launch (e.g., core page/catalog first) or an adjusted target launch date?',
       needsReview: true,
     });
   }

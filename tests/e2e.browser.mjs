@@ -1,0 +1,505 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import * as esbuild from 'esbuild';
+import { chromium } from 'playwright-core';
+
+const require = createRequire(import.meta.url);
+const PROJECT_ROOT = path.resolve(import.meta.dirname, '..');
+const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const PORT = 3205;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+
+async function loadCompiledPipeline() {
+  const outFile = path.join(PROJECT_ROOT, '.next', `e2e-pipeline-${Date.now()}.cjs`);
+  await esbuild.build({
+    stdin: {
+      contents: `
+        export { assembleVerifiedAnalysis } from './src/lib/pipeline';
+        export { runPreAnalysis } from './src/lib/preanalysis/engine';
+      `,
+      resolveDir: PROJECT_ROOT,
+      loader: 'ts',
+    },
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    packages: 'external',
+    outfile: outFile,
+    alias: {
+      '@': path.join(PROJECT_ROOT, 'src'),
+    },
+  });
+  const mod = require(outFile);
+  return { mod, outFile };
+}
+
+async function waitForServer(url, timeoutMs = 20000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(`${url}/api/health`);
+      if (res.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  throw new Error(`Server at ${url} did not become ready within ${timeoutMs}ms`);
+}
+
+function buildSimulatedAIExtractionForText(text) {
+  if (text.includes('five-page website')) {
+    return {
+      projectSummary: 'Website with contact form, typo mention, future login, and conflicting page counts.',
+      requirements: [
+        {
+          id: 'req-1',
+          title: 'Five-page website requested initially',
+          category: 'Deliverables',
+          sourceQuote: 'five-page website',
+          classification: 'CONFIRMED',
+          isExclusion: false,
+          temporalScope: 'IMMEDIATE',
+          explanation: 'Client mentions five pages.',
+          ambiguityReason: null,
+          missingDecision: null,
+          priority: 'HIGH',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-2',
+          title: 'Modern aesthetic design',
+          category: 'Design',
+          sourceQuote: 'modern',
+          classification: 'CONFIRMED', // Deliberate AI trap: vague term must be downgraded by guardrails!
+          isExclusion: false,
+          temporalScope: 'IMMEDIATE',
+          explanation: 'Client wants modern design.',
+          ambiguityReason: null,
+          missingDecision: null,
+          priority: 'MEDIUM',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-3',
+          title: 'Contact form (typo-matched)',
+          category: 'Functionality',
+          sourceQuote: 'contact form', // Will match "contcat form" via TYPO_TOLERANT!
+          classification: 'UNCLEAR',
+          isExclusion: false,
+          temporalScope: 'IMMEDIATE',
+          explanation: 'Contact form mentioned with spelling typo.',
+          ambiguityReason: 'Form fields and destination not specified.',
+          missingDecision: null,
+          priority: 'MEDIUM',
+          confidenceIndicator: 'MEDIUM',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-4',
+          title: 'Online payments excluded in v1',
+          category: 'Functionality',
+          sourceQuote: 'skip online payments for now',
+          classification: 'CONFIRMED',
+          isExclusion: true,
+          temporalScope: 'EXCLUDED',
+          explanation: 'Payments explicitly skipped for now.',
+          ambiguityReason: null,
+          missingDecision: null,
+          priority: 'MEDIUM',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-5',
+          title: 'User login for customers',
+          category: 'Functionality',
+          sourceQuote: 'Maybe add user login later',
+          classification: 'CONFIRMED', // Deliberate AI trap: conditional future feature must be downgraded!
+          isExclusion: false,
+          temporalScope: 'IMMEDIATE',
+          explanation: 'User login mentioned as later option.',
+          ambiguityReason: null,
+          missingDecision: null,
+          priority: 'MEDIUM',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-6',
+          title: 'Hallucinated Stripe subscription billing',
+          category: 'Functionality',
+          sourceQuote: 'Integrate Stripe recurring subscription billing', // Deliberate AI hallucination!
+          classification: 'CONFIRMED',
+          isExclusion: false,
+          temporalScope: 'IMMEDIATE',
+          explanation: 'AI hallucinated billing.',
+          ambiguityReason: null,
+          missingDecision: null,
+          priority: 'HIGH',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-7',
+          title: 'Target launch deadline',
+          category: 'Deadline',
+          sourceQuote: null,
+          classification: 'MISSING',
+          isExclusion: false,
+          temporalScope: 'UNSPECIFIED',
+          explanation: 'No concrete launch date provided.',
+          ambiguityReason: null,
+          missingDecision: 'Confirm exact target launch date.',
+          priority: 'HIGH',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+      ],
+      contradictionsAndTensions: [],
+    };
+  }
+
+  // Fallback extraction for re-analyse / second request test
+  return {
+    projectSummary: 'Hinglish grocery app with WhatsApp ordering and deferred online payments.',
+    requirements: [
+      {
+        id: 'req-h1',
+        title: 'Android grocery app',
+        category: 'Deliverables',
+        sourceQuote: 'Android app',
+        classification: 'CONFIRMED',
+        isExclusion: false,
+        temporalScope: 'IMMEDIATE',
+        explanation: 'Android platform explicitly requested.',
+        ambiguityReason: null,
+        missingDecision: null,
+        priority: 'HIGH',
+        confidenceIndicator: 'HIGH',
+        clarificationQuestion: null,
+      },
+      {
+        id: 'req-h2',
+        title: 'Online payment excluded initially',
+        category: 'Functionality',
+        sourceQuote: 'do not need payment right now',
+        classification: 'CONFIRMED',
+        isExclusion: true,
+        temporalScope: 'EXCLUDED',
+        explanation: 'Client deferred online payment.',
+        ambiguityReason: null,
+        missingDecision: null,
+        priority: 'MEDIUM',
+        confidenceIndicator: 'MEDIUM',
+        clarificationQuestion: null,
+      },
+    ],
+    contradictionsAndTensions: [],
+  };
+}
+
+async function runE2E() {
+  const { mod: pipelineMod, outFile } = await loadCompiledPipeline();
+  const { runPreAnalysis } = pipelineMod;
+  const { assembleVerifiedAnalysis } = pipelineMod;
+
+  const serverProc = spawn(
+    'node',
+    ['node_modules/next/dist/bin/next', 'start', '-p', String(PORT), '-H', '127.0.0.1'],
+    {
+      cwd: PROJECT_ROOT,
+      env: { ...process.env, GEMINI_API_KEY: '' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  );
+
+  let browser;
+  try {
+    await waitForServer(BASE_URL);
+    console.log('✓ Production Next.js server started at', BASE_URL);
+
+    browser = await chromium.launch({
+      executablePath: EDGE_PATH,
+      headless: true,
+      args: ['--disable-gpu', '--no-sandbox'],
+    });
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      acceptDownloads: true,
+    });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE_URL });
+
+    const page = await context.newPage();
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('dialog', (dialog) => dialog.accept());
+
+    // ============================================================
+    // PHASE A: Real unmocked Intake & MISSING_API_KEY error behavior
+    // ============================================================
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
+    const title = await page.title();
+    assert(title.includes('BriefReady'), `Unexpected title: ${title}`);
+
+    // Verify no horizontal overflow on desktop
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    assert.equal(desktopOverflow, false, 'Desktop layout should have zero horizontal overflow');
+
+    // Test <5 char validation hint and disabled button
+    await page.getByRole('button', { name: /Clear Input/i }).click();
+    const textarea = page.locator('#client-request-textarea');
+    await textarea.fill('Hi');
+    await page.getByText('Enter at least 5 characters to analyse.').waitFor();
+    assert.equal(
+      await page.getByRole('button', { name: /Analyse Request/i }).isDisabled(),
+      true,
+      'Analyse button must be disabled for < 5 characters'
+    );
+
+    // Load a preset and test real unmocked /api/analyze error path (no GEMINI_API_KEY)
+    await page.getByRole('button', { name: /Vague Bakery Website/i }).click();
+    await page.getByRole('button', { name: /Analyse Request/i }).click();
+    const errorAlert = page.locator('[role="alert"]', { hasText: 'Analysis failed' });
+    await errorAlert.waitFor({ timeout: 10000 });
+    const alertText = await errorAlert.innerText();
+    assert(
+      alertText.includes('MISSING_API_KEY'),
+      `Expected MISSING_API_KEY alert when unconfigured, got: ${alertText}`
+    );
+    console.log('✓ Phase A passed: Intake validation, live pre-scan, and real 503 MISSING_API_KEY handling');
+
+    // ============================================================
+    // PHASE B: Full E2E UI workflow driven by real pipeline engine
+    // ============================================================
+    const complexRequest =
+      'Build a modern five-page website with a contcat form; skip online payments for now. Actually the homepage and two additional pages are sufficient. Maybe add user login later.';
+
+    let routeCallCount = 0;
+    await page.route('**/api/analyze', async (route) => {
+      routeCallCount++;
+      const postData = JSON.parse(route.request().postData() || '{}');
+      const preAnalysis = runPreAnalysis(postData.requestText);
+      const extraction = buildSimulatedAIExtractionForText(postData.requestText);
+      const analysisResponse = assembleVerifiedAnalysis({
+        projectLabel: postData.projectLabel || '',
+        domain: postData.domain,
+        originalRequest: postData.requestText,
+        preAnalysis,
+        extraction,
+        modelUsed: 'gemini-2.5-flash (e2e-harness-verified)',
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(analysisResponse),
+      });
+    });
+
+    await page.locator('#project-label-input').fill('Audit Verification Site');
+    await page.getByRole('radio', { name: 'Website', exact: true }).click();
+    await textarea.fill(complexRequest);
+
+    // Check error cleared on edit
+    assert.equal(
+      await page.locator('[role="alert"]', { hasText: 'Analysis failed' }).count(),
+      0,
+      'Error banner must clear on text edit'
+    );
+
+    // Click Analyse Request
+    await page.getByRole('button', { name: /Analyse Request/i }).click();
+    await page.getByRole('heading', { name: /Verbatim Client Request/i }).waitFor({ timeout: 10000 });
+    assert.equal(routeCallCount, 1);
+
+    // 1. Verify original request preserved character-for-character
+    const verbatimContainer = page.locator('[aria-label="Original client request with evidence highlights"]');
+    const renderedSourceText = await verbatimContainer.textContent();
+    assert.equal(
+      renderedSourceText,
+      complexRequest,
+      'Verbatim source text must match originalRequest character-for-character'
+    );
+
+    // 2. Verify Contradiction Banner surfaced 5 vs 3 pages
+    await page.getByText(/Conflicting page count \(5 vs\. 3 pages\)/i).waitFor();
+    await page.getByRole('button', { name: /Highlight in source/i }).nth(1).click();
+    assert.equal(
+      await verbatimContainer.locator('[data-active-span="true"]').count(),
+      1,
+      'Clicking contradiction quote must highlight exact span in verbatim pane'
+    );
+
+    // 3. Verify Guardrails: Hallucinated Stripe item is Flagged Unsupported and Confirm button is disabled!
+    const hallucinatedArticle = page.locator('article', {
+      hasText: 'Hallucinated Stripe subscription billing',
+    });
+    await hallucinatedArticle.getByText('Unsupported Quote').waitFor();
+    await hallucinatedArticle.getByText('No Reliable Match').waitFor();
+    assert.equal(
+      await hallucinatedArticle.getByRole('button', { name: 'Confirm', exact: true }).isDisabled(),
+      true,
+      'Hallucinated requirement without verifiable quote must have Confirm button disabled'
+    );
+
+    // 4. Verify Typo-tolerant match ("contcat form") and human Confirm action updates Brief & Checklist
+    const contactArticle = page.locator('article', { hasText: 'Contact form (typo-matched)' });
+    await contactArticle.getByText(/Fuzzy \/ Typo/i).waitFor();
+    await contactArticle.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await contactArticle.getByText('Human Adjusted').waitFor();
+
+    // 5. Verify bidirectional highlight click (click highlighted "modern" on left -> selects Modern card on right)
+    await verbatimContainer.getByText('modern', { exact: true }).click();
+    const modernArticle = page.locator('article', { hasText: 'Modern aesthetic design' });
+    assert(
+      (await modernArticle.innerText()).includes('ACTIVE IN SOURCE'),
+      'Clicking highlight in left pane must focus corresponding finding card'
+    );
+
+    // 6. Test filter pills & signal overlay switcher
+    await page.getByRole('button', { name: /^Signals$/i }).click();
+    assert.equal(await verbatimContainer.textContent(), complexRequest, 'Signals overlay must preserve verbatim text');
+    await page.getByRole('button', { name: /^Findings$/i }).click();
+
+    await page.getByRole('button', { name: /^Exclusions \(1\)$/i }).click();
+    assert.equal(await page.locator('article').count(), 1, 'Exclusions filter should show 1 item');
+    await page.getByRole('button', { name: /^All \(/i }).click();
+
+    // 7. Navigate to Domain Checklist (Improvement C) & verify contradicted Pages area is Partial/Unclear (Bug 8 fix!)
+    await page.getByRole('button', { name: /Domain Checklist/i }).click();
+    await page.getByText(/recommended clarification areas \/ missing decisions/i).waitFor();
+    const pagesStatusSelect = page.locator('#status-chk-website-1');
+    assert.equal(
+      await pagesStatusSelect.inputValue(),
+      'PARTIAL_OR_UNCLEAR',
+      'Contradicted Pages area must NOT show as CONFIRMED_IN_REQUEST'
+    );
+    await page.locator('#note-chk-website-1').fill('Ask client to pick 3 or 5 pages.');
+    await page.locator('#new-checklist-area').fill('Analytics tracking');
+    await page.locator('#new-checklist-desc').fill('Confirm GA4 or Plausible preference.');
+    await page.getByRole('button', { name: /Add Item/i }).click();
+    await page.getByText('Analytics tracking').waitFor();
+
+    // Test "Inspect in source" link from Checklist
+    await page.getByRole('button', { name: /Inspect in source/i }).first().click();
+    await page.getByRole('heading', { name: /Verbatim Client Request/i }).waitFor();
+
+    // 8. Navigate to Client Questions, test filter, selection, inline edit, and clipboard Copy
+    await page.getByRole('button', { name: /Client Questions/i }).click();
+    const firstCheckbox = page.locator('input[type="checkbox"]').first();
+    await firstCheckbox.uncheck();
+    await page.getByRole('button', { name: /Copy Selected/i }).waitFor();
+    await firstCheckbox.check();
+
+    const firstQTextarea = page.locator('textarea[aria-label="Question 1 text"]');
+    await firstQTextarea.fill('Updated Q1: Confirm 3 vs 5 pages for launch?');
+    await page.getByRole('button', { name: /Copy All Questions/i }).click();
+    await page.getByText('Copied All Questions').waitFor();
+    const copiedQuestions = await page.evaluate(() => navigator.clipboard.readText());
+    assert(
+      copiedQuestions.includes('Updated Q1: Confirm 3 vs 5 pages for launch?'),
+      'Clipboard must receive edited questions text'
+    );
+
+    // 9. Navigate to Editable Project Brief, verify separation, edit notes, copy & export .md
+    await page.getByRole('button', { name: /Project Brief/i }).click();
+    await page.getByText('To be confirmed.').first().waitFor();
+    await page.locator('input[aria-label="Brief document title"]').fill('Audit Site — Edited Title');
+    await page.locator('#brief-edit-confirmedDeliverables').fill('Freelancer note: Awaiting page count confirmation.');
+    await page.getByText('Edited', { exact: true }).waitFor();
+
+    await page.getByRole('button', { name: /Copy Complete Brief/i }).click();
+    await page.getByText('Copied Complete Brief').waitFor();
+    const copiedBrief = await page.evaluate(() => navigator.clipboard.readText());
+    assert(copiedBrief.includes('# Project Brief: Audit Site — Edited Title'));
+    assert(copiedBrief.includes('Freelancer note: Awaiting page count confirmation.'));
+    assert(copiedBrief.includes('Online payments excluded in v1'));
+
+    // Verify .md file download
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Export \.md/i }).click();
+    const download = await downloadPromise;
+    assert(download.suggestedFilename().endsWith('.md'), 'Expected .md file download');
+    const dlPath = await download.path();
+    const dlContent = await fs.readFile(dlPath, 'utf8');
+    assert(dlContent.includes('Client-stated (verified):'), 'Downloaded Markdown missing verified block');
+
+    // Verify Print / PDF invokes window.print()
+    await page.evaluate(() => {
+      window.__printCalled = false;
+      window.print = () => {
+        window.__printCalled = true;
+      };
+    });
+    await page.getByRole('button', { name: /Print \/ PDF/i }).click();
+    assert.equal(await page.evaluate(() => window.__printCalled), true, 'Print button must call window.print()');
+
+    // 10. Test Re-analyse from non-intake tab (resets Question state via analysisId key!)
+    await page.getByRole('button', { name: /Re-analyse/i }).click();
+    await page.getByRole('heading', { name: /Verbatim Client Request/i }).waitFor();
+    assert.equal(routeCallCount, 2, 'Re-analyse must re-invoke /api/analyze');
+
+    // 11. Test stale analysis cleared when editing request text back on Intake
+    await page.getByRole('button', { name: /Edit \/ New Request/i }).click();
+    await page.getByRole('button', { name: /Hinglish WhatsApp Brief/i }).click();
+    assert.equal(
+      await page.getByRole('button', { name: /Project Brief/i }).isDisabled(),
+      true,
+      'Changing request text must invalidate stale analysis until re-analysed'
+    );
+
+    // Run Hinglish request end-to-end
+    await page.getByRole('button', { name: /Analyse Request/i }).click();
+    await page.getByText(/Hinglish-Aware/i).waitFor({ timeout: 10000 });
+
+    // ============================================================
+    // PHASE C: Mobile Responsive Layout Verification (390x844)
+    // ============================================================
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    for (const tabLabel of ['Evidence', 'Checklist', 'Questions', 'Brief', 'Intake']) {
+      await page.locator('nav[aria-label="Mobile workspace navigation"] button', { hasText: tabLabel }).click();
+      await page.waitForTimeout(100);
+      const mobileOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      assert.equal(
+        mobileOverflow,
+        false,
+        `Mobile viewport (390x844) had horizontal overflow on tab: ${tabLabel}`
+      );
+    }
+
+    assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join('; ')}`);
+    // Expect only the single intentional 503 resource log from Phase A unmocked test; no unexpected runtime errors!
+    const unexpectedConsoleErrors = consoleErrors.filter((e) => !e.includes('503'));
+    assert.equal(
+      unexpectedConsoleErrors.length,
+      0,
+      `Unexpected browser console errors: ${unexpectedConsoleErrors.join('; ')}`
+    );
+
+    console.log('✓ Phase B & C passed: Complete E2E workflow, guardrails, clipboard, export, and mobile responsiveness verified in headless Edge');
+  } finally {
+    if (browser) await browser.close();
+    if (!serverProc.killed) serverProc.kill('SIGTERM');
+    await fs.unlink(outFile).catch(() => {});
+  }
+}
+
+runE2E().catch((err) => {
+  console.error('E2E FAILURE:', err);
+  process.exit(1);
+});

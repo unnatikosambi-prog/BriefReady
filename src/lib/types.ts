@@ -286,6 +286,7 @@ export interface AnalysisResponse {
   projectLabel: string;
   domain: ProjectDomain;
   originalRequest: string;
+  projectSummary: string;
   modelUsed: string;
   preAnalysis: PreAnalysisResult;
   requirements: VerifiedRequirement[];

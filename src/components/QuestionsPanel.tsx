@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Check, Copy, Link2 } from 'lucide-react';
+import { copyToClipboardWithFallback } from '@/lib/clipboard';
 import type { ClarificationQuestion, Priority } from '@/lib/types';
 import { PriorityBadge } from './StatusBadge';
 
@@ -23,6 +24,7 @@ export function QuestionsPanel({
     () => new Set(questions.map((q) => q.id))
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState<boolean>(false);
 
   const filteredQuestions = useMemo(() => {
     if (priorityFilter === 'ALL') return questions;
@@ -47,12 +49,13 @@ export function QuestionsPanel({
   };
 
   const copyText = async (text: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyToClipboardWithFallback(text);
+    if (ok) {
+      setCopyFailed(false);
       setCopiedId(label);
       setTimeout(() => setCopiedId((curr) => (curr === label ? null : curr)), 2000);
-    } catch {
-      // Fallback ignored if clipboard blocked
+    } else {
+      setCopyFailed(true);
     }
   };
 
@@ -72,6 +75,11 @@ export function QuestionsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {copyFailed && (
+            <span className="text-[11px] font-medium text-rose-700">
+              Clipboard permission blocked — copy text manually.
+            </span>
+          )}
           <div className="flex items-center gap-1 rounded border border-slate-200 bg-slate-50 p-0.5">
             {(['ALL', 'HIGH', 'MEDIUM', 'LOW'] as const).map((p) => (
               <button

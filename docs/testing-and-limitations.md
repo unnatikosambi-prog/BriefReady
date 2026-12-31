@@ -39,3 +39,4 @@ BriefReady includes three Vitest test suites under `tests/`:
 - **Quote Presence vs. Semantic Nuance:** Deterministic offset verification confirms *where* a phrase appears and inspects surrounding negation/conditional cues, but subtle sarcasm or implied dependencies across distant paragraphs still require freelancer review.
 - **Stateless MVP:** By design, no login or database persistence is included. Refreshing the browser clears the active workspace; users should copy or export the `.md` brief before leaving.
 - **Server API Key Requirement:** Live extraction requires a valid `GEMINI_API_KEY` configured on the server. When unavailable, rate-limited, or malformed, BriefReady returns a structured error and allows retry without simulating AI results.
+

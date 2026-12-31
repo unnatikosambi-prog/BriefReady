@@ -20,6 +20,7 @@ import type {
   ProjectDomain,
   VerifiedRequirement,
 } from '@/lib/types';
+import { buildDomainChecklist } from '@/lib/verification/checklists';
 
 export default function HomePage() {
   const defaultPreset = SAMPLE_REQUESTS[0];
@@ -33,6 +34,28 @@ export default function HomePage() {
   const [selectedRequirementId, setSelectedRequirementId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [error, setError] = useState<AnalysisErrorState | null>(null);
+
+  const handleProjectLabelChange = (value: string) => {
+    setError(null);
+    setProjectLabel(value);
+  };
+
+  const handleDomainChange = (nextDomain: ProjectDomain) => {
+    setError(null);
+    setDomain(nextDomain);
+    if (analysis && analysis.domain !== nextDomain) {
+      setAnalysis(null);
+    }
+  };
+
+  const handleRequestTextChange = (value: string) => {
+    setError(null);
+    setRequestText(value);
+    if (analysis && value !== analysis.originalRequest) {
+      setAnalysis(null);
+      setSelectedRequirementId(null);
+    }
+  };
 
   const runAnalysis = async () => {
     setError(null);
@@ -86,9 +109,20 @@ export default function HomePage() {
       if (!prev) return prev;
       const updatedReqs = prev.requirements.map((req) => {
         if (req.id !== id) return req;
+
+        const hasVerifiableEvidence =
+          req.evidence.verified &&
+          req.evidence.method !== 'NO_RELIABLE_MATCH' &&
+          req.evidence.method !== 'NOT_APPLICABLE';
+
         const nextClassification = updates.classification ?? req.classification;
         const nextExclusion =
           updates.isExclusion !== undefined ? updates.isExclusion : req.isExclusion;
+
+        // Enforce rule: without verifiable source evidence, an item cannot be Confirmed
+        if ((nextClassification === 'CONFIRMED' || nextExclusion) && !hasVerifiableEvidence) {
+          return req;
+        }
 
         return {
           ...req,
@@ -99,6 +133,20 @@ export default function HomePage() {
         };
       });
 
+      // Preserve user notes and custom items on Domain Checklist while syncing statuses
+      const existingNotesByArea = new Map(
+        prev.domainChecklist.map((item) => [item.area, item.userNote])
+      );
+      const customItems = prev.domainChecklist.filter((item) => item.id.startsWith('chk-custom-'));
+      const rebuiltChecklist = buildDomainChecklist(
+        prev.domain,
+        updatedReqs,
+        prev.originalRequest
+      ).map((item) => ({
+        ...item,
+        userNote: existingNotesByArea.get(item.area) || item.userNote,
+      }));
+
       // Preserve any freelancer notes already entered in the Brief editor
       const preservedNotes = new Map(
         prev.brief.sections.map((s) => [s.key, s.userNotes])
@@ -106,9 +154,7 @@ export default function HomePage() {
       const rebuiltBrief = buildProjectBrief({
         projectLabel: prev.brief.projectLabel,
         domain: prev.domain,
-        projectSummary:
-          prev.brief.sections[0]?.clientStatedFacts[0]?.text.replace(/^.*? — /, '') ??
-          'Client request under review.',
+        projectSummary: prev.projectSummary,
         modelUsed: prev.modelUsed,
         requirements: updatedReqs,
         contradictionsAndTensions: prev.contradictionsAndTensions,
@@ -121,6 +167,7 @@ export default function HomePage() {
       return {
         ...prev,
         requirements: updatedReqs,
+        domainChecklist: [...rebuiltChecklist, ...customItems],
         brief: rebuiltBrief,
         metrics: {
           ...prev.metrics,
@@ -130,6 +177,9 @@ export default function HomePage() {
           exclusionCount: updatedReqs.filter((r) => r.isExclusion).length,
           unclearCount: updatedReqs.filter((r) => r.classification === 'UNCLEAR').length,
           missingCount: updatedReqs.filter((r) => r.classification === 'MISSING').length,
+          flaggedUnsupportedCount: updatedReqs.filter(
+            (r) => r.reviewStatus === 'FLAGGED_UNSUPPORTED' || r.reviewStatus === 'POLARITY_ALERT'
+          ).length,
         },
       };
     });
@@ -225,11 +275,11 @@ export default function HomePage() {
       {activeTab === 'intake' && (
         <RequestInputPanel
           projectLabel={projectLabel}
-          onProjectLabelChange={setProjectLabel}
+          onProjectLabelChange={handleProjectLabelChange}
           domain={domain}
-          onDomainChange={setDomain}
+          onDomainChange={handleDomainChange}
           requestText={requestText}
-          onRequestTextChange={setRequestText}
+          onRequestTextChange={handleRequestTextChange}
           onAnalyze={runAnalysis}
           isAnalyzing={isAnalyzing}
           error={error}
@@ -238,6 +288,7 @@ export default function HomePage() {
 
       {activeTab === 'evidence' && analysis && (
         <SplitEvidenceView
+          key={analysis.analysisId}
           analysis={analysis}
           selectedRequirementId={selectedRequirementId}
           onSelectRequirement={setSelectedRequirementId}
@@ -248,6 +299,7 @@ export default function HomePage() {
 
       {activeTab === 'checklist' && analysis && (
         <DomainChecklistPanel
+          key={analysis.analysisId}
           domain={analysis.domain}
           items={analysis.domainChecklist}
           onUpdateItem={handleUpdateChecklistItem}
@@ -258,6 +310,7 @@ export default function HomePage() {
 
       {activeTab === 'questions' && analysis && (
         <QuestionsPanel
+          key={analysis.analysisId}
           projectLabel={analysis.projectLabel}
           questions={analysis.questions}
           onUpdateQuestionText={handleUpdateQuestionText}
@@ -267,6 +320,7 @@ export default function HomePage() {
 
       {activeTab === 'brief' && analysis && (
         <BriefEditorPanel
+          key={analysis.analysisId}
           brief={analysis.brief}
           onUpdateProjectLabel={handleUpdateBriefLabel}
           onUpdateSectionNotes={handleUpdateBriefSectionNotes}

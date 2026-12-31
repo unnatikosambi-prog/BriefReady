@@ -311,7 +311,7 @@ export function SplitEvidenceView({
             const isActiveReq = seg.coveringSpans.some(
               (s) => s.requirementId && s.requirementId === selectedRequirementId
             );
-            const isActive = isActiveCustom || isActiveReq;
+            const isActive = customInspectionSpan ? isActiveCustom : isActiveReq;
 
             // Choose highest-priority visual category
             const kinds = new Set(seg.coveringSpans.map((s) => s.kind));
@@ -621,81 +621,123 @@ export function SplitEvidenceView({
                   </div>
 
                   {/* Human Review Controls Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-2 text-[11px]">
-                    <span className="text-slate-500 font-medium">Human review decision:</span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onHumanUpdateRequirement(req.id, { reviewStatus: 'USER_APPROVED' })
-                        }
-                        className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-medium cursor-pointer ${
-                          req.reviewStatus === 'USER_APPROVED'
-                            ? 'border-teal-600 bg-teal-50 text-teal-800'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <Check className="h-3 w-3" />
-                        Approve
-                      </button>
+                  {(() => {
+                    const hasVerifiableEvidence =
+                      req.evidence.verified &&
+                      req.evidence.method !== 'NO_RELIABLE_MATCH' &&
+                      req.evidence.method !== 'NOT_APPLICABLE';
 
-                      {/* Only allow confirming if verified OR human explicitly overrides */}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onHumanUpdateRequirement(req.id, {
-                            classification: 'CONFIRMED',
-                            isExclusion: false,
-                            reviewStatus: 'USER_EDITED',
-                          })
-                        }
-                        className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-medium cursor-pointer ${
-                          req.classification === 'CONFIRMED' && !req.isExclusion
-                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <CheckCircle2 className="h-3 w-3" />
-                        Confirm
-                      </button>
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-2 text-[11px]">
+                        <span className="text-slate-500 font-medium">Human review decision:</span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onHumanUpdateRequirement(req.id, { reviewStatus: 'USER_APPROVED' })
+                            }
+                            className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-medium cursor-pointer ${
+                              req.reviewStatus === 'USER_APPROVED'
+                                ? 'border-teal-600 bg-teal-50 text-teal-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <Check className="h-3 w-3" />
+                            Approve
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onHumanUpdateRequirement(req.id, {
-                            classification: 'UNCLEAR',
-                            isExclusion: false,
-                            reviewStatus: 'USER_EDITED',
-                          })
-                        }
-                        className={`rounded border px-2 py-1 font-medium cursor-pointer ${
-                          req.classification === 'UNCLEAR'
-                            ? 'border-amber-300 bg-amber-50 text-amber-800'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        Unclear
-                      </button>
+                          <button
+                            type="button"
+                            disabled={!hasVerifiableEvidence}
+                            title={
+                              hasVerifiableEvidence
+                                ? 'Confirm requirement using verified source quote'
+                                : 'Cannot confirm without verifiable source evidence — add manual notes in Project Brief'
+                            }
+                            onClick={() =>
+                              onHumanUpdateRequirement(req.id, {
+                                classification: 'CONFIRMED',
+                                isExclusion: false,
+                                reviewStatus: 'USER_EDITED',
+                              })
+                            }
+                            className={`inline-flex items-center gap-1 rounded border px-2 py-1 font-medium ${
+                              !hasVerifiableEvidence
+                                ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                                : req.classification === 'CONFIRMED' && !req.isExclusion
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 cursor-pointer'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer'
+                            }`}
+                          >
+                            <CheckCircle2 className="h-3 w-3" />
+                            Confirm
+                          </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onHumanUpdateRequirement(req.id, {
-                            classification: 'CONFIRMED',
-                            isExclusion: true,
-                            reviewStatus: 'USER_EDITED',
-                          })
-                        }
-                        className={`rounded border px-2 py-1 font-medium cursor-pointer ${
-                          req.isExclusion
-                            ? 'border-rose-300 bg-rose-50 text-rose-800'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        Exclusion
-                      </button>
-                    </div>
-                  </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onHumanUpdateRequirement(req.id, {
+                                classification: 'UNCLEAR',
+                                isExclusion: false,
+                                reviewStatus: 'USER_EDITED',
+                              })
+                            }
+                            className={`rounded border px-2 py-1 font-medium cursor-pointer ${
+                              req.classification === 'UNCLEAR'
+                                ? 'border-amber-300 bg-amber-50 text-amber-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            Unclear
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onHumanUpdateRequirement(req.id, {
+                                classification: 'MISSING',
+                                isExclusion: false,
+                                reviewStatus: 'USER_EDITED',
+                              })
+                            }
+                            className={`rounded border px-2 py-1 font-medium cursor-pointer ${
+                              req.classification === 'MISSING'
+                                ? 'border-rose-300 bg-rose-50 text-rose-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            Missing
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!hasVerifiableEvidence}
+                            title={
+                              hasVerifiableEvidence
+                                ? 'Mark as explicitly excluded by client'
+                                : 'Requires verifiable source phrase to record as client-stated exclusion'
+                            }
+                            onClick={() =>
+                              onHumanUpdateRequirement(req.id, {
+                                classification: 'CONFIRMED',
+                                isExclusion: true,
+                                reviewStatus: 'USER_EDITED',
+                              })
+                            }
+                            className={`rounded border px-2 py-1 font-medium ${
+                              !hasVerifiableEvidence
+                                ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                                : req.isExclusion
+                                  ? 'border-rose-300 bg-rose-50 text-rose-800 cursor-pointer'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer'
+                            }`}
+                          >
+                            Exclusion
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </article>
               );
             })}

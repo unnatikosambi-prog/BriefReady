@@ -278,7 +278,7 @@ export function runPreAnalysis(originalText: string): PreAnalysisResult {
       kind: 'BUDGET_CAP',
     },
     {
-      regex: /\b(?:deliver\s+(?:it\s+)?tomorrow|by\s+tomorrow|in\s+[123]\s+days?|within\s+\d+\s*hours?|launch\s+asap)\b/gi,
+      regex: /\b(?:deliver\s+(?:it\s+)?tomorrow|by\s+tomorrow|tomorrow\b|in\s+[1-5]\s+(?:days?|din)|[1-5]\s+din\s+me|within\s+\d+\s*hours?|launch\s+asap)\b/gi,
       kind: 'TIMELINE_PRESSURE',
     },
     {

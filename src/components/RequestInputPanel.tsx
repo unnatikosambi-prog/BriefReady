@@ -179,9 +179,16 @@ export function RequestInputPanel({
               placeholder="Paste the client's raw email, WhatsApp message, or chat note exactly as received..."
               className="w-full rounded-md border border-slate-300 bg-[#fcfcfd] px-3.5 py-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none focus:ring-1 focus:ring-teal-600"
             />
-            <p className="mt-1.5 text-[11px] text-slate-500">
-              Privacy note: BriefReady does not require login or store requests in a database. Avoid pasting sensitive passwords or private personal identifiers.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-1.5">
+              <p className="text-[11px] text-slate-500">
+                Privacy note: BriefReady does not require login or store requests in a database. Avoid pasting sensitive passwords or private personal identifiers.
+              </p>
+              {requestText.trim().length > 0 && requestText.trim().length < 5 && (
+                <p className="text-[11px] font-medium text-amber-700">
+                  Enter at least 5 characters to analyse.
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Error Banner (honest failure handling, no fabricated fallback) */}

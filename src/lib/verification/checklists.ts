@@ -208,7 +208,8 @@ export function buildDomainChecklist(
         !r.isExclusion &&
         r.evidence.verified &&
         r.reviewStatus !== 'POLARITY_ALERT' &&
-        r.reviewStatus !== 'FLAGGED_UNSUPPORTED'
+        r.reviewStatus !== 'FLAGGED_UNSUPPORTED' &&
+        r.linkedContradictionIds.length === 0
     );
 
     const exclusionMatch = matchingVerified.find(

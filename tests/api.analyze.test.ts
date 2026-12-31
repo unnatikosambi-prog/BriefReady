@@ -79,6 +79,14 @@ describe('API Validation, Malformed AI Output & Error Handling', () => {
     });
     const emptyTextRes = await analyzePost(emptyTextReq);
     expect(emptyTextRes.status).toBe(400);
+
+    const oversizedReq = new Request('http://localhost/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '198.51.100.2' },
+      body: JSON.stringify({ domain: 'Website', requestText: 'x'.repeat(55_000) }),
+    });
+    const oversizedRes = await analyzePost(oversizedReq);
+    expect(oversizedRes.status).toBe(413);
   });
 
   it('returns 503 MISSING_API_KEY instead of substituting fake AI output when GEMINI_API_KEY is absent', async () => {

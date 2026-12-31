@@ -394,8 +394,9 @@ describe('BriefReady 10+ Required Scenarios & Edge Cases', () => {
     expect(paymentConflict?.statementB.quote).toContain('do not want any payment functionality');
     expect(pageConflict).toBeDefined();
     expect(pageConflict?.title).toContain('5 vs. 3');
-    // Affected requirements must NOT remain clean confirmed deliverables in the brief!
+    // Affected requirements must NOT remain clean confirmed deliverables in the brief or checklist!
     expect(result.brief.sections.find((s) => s.key === 'confirmedFunctionality')?.clientStatedFacts).toHaveLength(0);
+    expect(result.domainChecklist.find((c) => c.area === 'Pages and navigation')?.status).toBe('PARTIAL_OR_UNCLEAR');
     expect(result.questions.some((q) => q.priority === 'HIGH' && q.sourceOrigin === 'CONTRADICTION')).toBe(true);
   });
 
