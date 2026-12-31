@@ -26,10 +26,10 @@ BriefReady includes three Vitest test suites under `tests/`:
    - Scenario 11: Scope tension (`complete e-commerce platform similar to Amazon with a very small budget and deliver it tomorrow`) distinguished from logical contradictions (`SCOPE_TENSION`).
    - Scenario 12: Repeated analysis consistency and brief editing isolation (`userNotes` kept separate from `clientStatedFacts`).
 
-3. **`tests/api.analyze.test.ts`** — API & Schema Validation Tests:
-   - Empty, whitespace-only, and >20,000 character request rejection.
+3. **`tests/api.analyze.test.ts`** — API Protection, Rate Limits & Schema Validation Tests:
+   - Empty, whitespace-only, `>5,000` character (`VALIDATION_ERROR`), and `>16 KB` (`413 PAYLOAD_TOO_LARGE`) request rejection.
    - Malformed AI JSON, empty AI text, missing fields, and invalid classification enum rejection.
-   - `/api/analyze` 400 validation errors and honest 503 `MISSING_API_KEY` failure (never substituting fabricated output).
+   - Per-IP rate limiting (`429 RATE_LIMIT`: `"Too many requests. Please try again shortly."`), global daily budget (`429 DAILY_LIMIT_REACHED`), SHA-256 ephemeral caching & concurrent deduplication, output token clamping, API key/token log sanitization, and clean `503 MISSING_API_KEY` failure without substituting fake output.
 
 ---
 
@@ -37,6 +37,7 @@ BriefReady includes three Vitest test suites under `tests/`:
 
 - **Curated Hinglish Coverage:** The `HINGLISH_AWARE` verifier relies on a deterministic bilingual equivalence dictionary covering frequent freelance/client Hindi-English expressions and spelling variants. Unlisted regional slang or pure Hindi sentences outside this lexicon will safely fall back to `NO_RELIABLE_MATCH` and require human review.
 - **Quote Presence vs. Semantic Nuance:** Deterministic offset verification confirms *where* a phrase appears and inspects surrounding negation/conditional cues, but subtle sarcasm or implied dependencies across distant paragraphs still require freelancer review.
+- **Serverless Persistent Rate Limiting Setup:** When deployed without `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, rate-limit and daily-budget counters live in serverless instance memory (which resets on cold starts and is not shared across parallel lambdas). Set both Upstash Redis REST environment variables for persistent distributed enforcement on Vercel.
 - **Stateless MVP:** By design, no login or database persistence is included. Refreshing the browser clears the active workspace; users should copy or export the `.md` brief before leaving.
-- **Server API Key Requirement:** Live extraction requires a valid `GEMINI_API_KEY` configured on the server. When unavailable, rate-limited, or malformed, BriefReady returns a structured error and allows retry without simulating AI results.
+- **Server API Key Requirement:** Live extraction requires a valid `GEMINI_API_KEY` configured on the server. When unavailable, rate-limited, or malformed, BriefReady returns a structured safe message and allows retry without simulating AI results.
 

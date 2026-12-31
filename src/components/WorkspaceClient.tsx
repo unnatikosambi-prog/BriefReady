@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   AppShell,
   type SessionHistoryItem,
@@ -49,6 +49,7 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('intake');
   const [selectedRequirementId, setSelectedRequirementId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const isAnalyzingRef = useRef<boolean>(false);
   const [error, setError] = useState<AnalysisErrorState | null>(null);
 
   const commitAnalysisUpdate = useCallback(
@@ -135,6 +136,8 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
   };
 
   const runAnalysis = async () => {
+    if (isAnalyzingRef.current) return;
+    isAnalyzingRef.current = true;
     setError(null);
     setIsAnalyzing(true);
     try {
@@ -155,8 +158,7 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
         setError({
           code,
           message:
-            data?.error?.message ?? 'Analysis failed due to a server error. Please retry.',
-          modelAttempted: data?.error?.modelAttempted,
+            data?.error?.message ?? 'The analysis service is temporarily unavailable.',
         });
         return;
       }
@@ -171,10 +173,10 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
     } catch {
       setError({
         code: 'NETWORK_ERROR',
-        message:
-          'Could not reach the BriefReady analysis server. Check your connection and retry.',
+        message: 'Could not reach the analysis service. Please check your connection and retry.',
       });
     } finally {
+      isAnalyzingRef.current = false;
       setIsAnalyzing(false);
     }
   };

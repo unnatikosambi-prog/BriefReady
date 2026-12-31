@@ -19,9 +19,11 @@ BriefReady is an evidence-linked client requirement clarification and project br
    - Preserves typos, slang, and Hinglish without rewriting.
    - Scans locally before AI extraction for vague terms (`modern`, `simple`, `attractive`, `user-friendly`, `fast`, `affordable`, `professional`, `ASAP`, `soon`, `as early as possible`, `scalable`, `secure`, `easy to use` evaluated in context), dates/deadlines, quantities, deliverable cues, negations, conditionals/future markers, and Hinglish expressions.
 
-3. **Structured AI Extraction (`@google/genai`)**
-   - Server-side extraction via `POST /api/analyze` using Google Gemini (`gemini-3.5-flash-lite` by default, configurable via `GEMINI_MODEL`) with `application/json` `responseSchema` and strict **Zod** validation (`src/lib/schemas.ts`).
-   - API keys remain strictly server-side (`GEMINI_API_KEY`). Zero developer API setup UI is exposed to freelancer end users.
+3. **Structured AI Extraction & Usage Protection (`@google/genai` + `src/lib/server/guard.ts`)**
+   - Server-side extraction via `POST /api/analyze` using Google Gemini (`gemini-3.5-flash-lite` by default, configurable via `GEMINI_MODEL`) with `maxOutputTokens` budget (default `3072`), `application/json` `responseSchema`, and strict **Zod** validation (`src/lib/schemas.ts`, 5,000-character max input).
+   - Server-only `GEMINI_API_KEY` protection: never exposed to client bundles, responses, or logs.
+   - Public abuse & quota protection: hashed-IP per-minute rate limiting (`BRIEFREADY_IP_LIMIT_PER_MIN`), global daily request budget (`BRIEFREADY_DAILY_BUDGET`), concurrent in-flight deduplication, SHA-256 ephemeral caching (`10 min` TTL, storing derived JSON extractions without retaining raw client messages), and optional **Upstash Redis REST** (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) for distributed rate limits across Vercel serverless instances.
+   - Zero developer API setup UI is exposed to freelancer end users.
 
 4. **4-Tier Evidence Verification Engine & Classification Guardrails**
    - Checks every AI-proposed `sourceQuote` against the preserved client wording and computes character offsets `[startIndex, endIndex]`:

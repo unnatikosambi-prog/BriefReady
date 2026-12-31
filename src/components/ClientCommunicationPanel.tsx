@@ -36,17 +36,17 @@ export function ClientCommunicationPanel({
   const fullEmail = `Subject: ${drafts.emailSubject}\n\n${drafts.emailBody}`;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 animate-reveal">
-      {/* Header */}
-      <header className="border-b border-[#e5e1d8] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="space-y-1">
-          <span className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-teal-800 font-semibold">
+    <div className="mx-auto max-w-4xl space-y-4 animate-reveal">
+      {/* Compact Header */}
+      <header className="border-b border-[#e5e1d8] pb-3 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+        <div>
+          <span className="font-mono-code text-[10px] uppercase tracking-[0.14em] text-teal-800 font-semibold">
             Client Communication Assistant
           </span>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-slate-950">
+          <h1 className="font-display text-xl sm:text-2xl font-medium tracking-tight text-slate-950">
             Ready to clarify things with your client?
           </h1>
-          <p className="text-sm text-slate-600">
+          <p className="text-xs sm:text-[13px] text-slate-600">
             Turn unanswered questions into professional client communications.
           </p>
         </div>
@@ -140,16 +140,16 @@ export function ClientCommunicationPanel({
             </button>
           </div>
 
-          <div className="p-5 sm:p-6">
+          <div className="p-4">
             <label htmlFor="comm-message-editor" className="sr-only">
               Editable client message text
             </label>
             <textarea
               id="comm-message-editor"
-              rows={13}
+              rows={10}
               value={drafts.messageText}
               onChange={(e) => onUpdateDrafts({ messageText: e.target.value })}
-              className="w-full rounded-sm border border-[#d9d4c9] bg-[#fcfbf8] px-4 py-3 text-sm leading-relaxed text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
+              className="w-full rounded-sm border border-[#d9d4c9] bg-[#fcfbf8] px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
             />
           </div>
         </section>
@@ -198,7 +198,7 @@ export function ClientCommunicationPanel({
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 space-y-4">
+          <div className="p-4 space-y-3">
             <div>
               <label
                 htmlFor="comm-email-subject"
@@ -211,7 +211,7 @@ export function ClientCommunicationPanel({
                 type="text"
                 value={drafts.emailSubject}
                 onChange={(e) => onUpdateDrafts({ emailSubject: e.target.value })}
-                className="w-full rounded-sm border border-[#d9d4c9] bg-[#fcfbf8] px-3.5 py-2 text-sm font-medium text-slate-950 focus:border-teal-700 focus:bg-white focus:outline-none"
+                className="w-full rounded-sm border border-[#d9d4c9] bg-[#fcfbf8] px-3 py-1.5 text-sm font-medium text-slate-950 focus:border-teal-700 focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -224,10 +224,10 @@ export function ClientCommunicationPanel({
               </label>
               <textarea
                 id="comm-email-body"
-                rows={15}
+                rows={10}
                 value={drafts.emailBody}
                 onChange={(e) => onUpdateDrafts({ emailBody: e.target.value })}
-                className="w-full rounded-sm border border-[#d9d4c9] bg-[#fcfbf8] px-4 py-3 text-sm leading-relaxed text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
+                className="w-full rounded-sm border border-[#d9d4c9] bg-[#fcfbf8] px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
               />
             </div>
           </div>

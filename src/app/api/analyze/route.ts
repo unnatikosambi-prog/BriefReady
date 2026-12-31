@@ -1,29 +1,25 @@
 import { NextResponse } from 'next/server';
-import { GeminiExtractionError } from '@/lib/ai/gemini';
+import {
+  extractRequirementsWithGemini,
+  GeminiExtractionError,
+  getConfiguredGeminiModel,
+} from '@/lib/ai/gemini';
 import { analyzeClientRequest } from '@/lib/pipeline';
 import { AnalyzeRequestSchema } from '@/lib/schemas';
+import {
+  buildExtractionCacheKey,
+  checkAndConsumeDailyBudget,
+  checkIpRateLimit,
+  getCachedExtraction,
+  getServerGuardConfig,
+  hashClientIp,
+  runWithInFlightDedup,
+  setCachedExtraction,
+} from '@/lib/server/guard';
 
 export const maxDuration = 60;
 
-const MAX_RAW_BODY_BYTES = 50_000;
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 20;
-
-const ipWindowLog = new Map<string, number[]>();
-
-function isRateLimited(clientIp: string): boolean {
-  const now = Date.now();
-  const timestamps = (ipWindowLog.get(clientIp) ?? []).filter(
-    (t) => now - t < RATE_LIMIT_WINDOW_MS
-  );
-  if (timestamps.length >= RATE_LIMIT_MAX_REQUESTS) {
-    ipWindowLog.set(clientIp, timestamps);
-    return true;
-  }
-  timestamps.push(now);
-  ipWindowLog.set(clientIp, timestamps);
-  return false;
-}
+const MAX_RAW_BODY_BYTES = 16_000;
 
 export async function POST(request: Request) {
   const clientIp =
@@ -31,15 +27,21 @@ export async function POST(request: Request) {
     request.headers.get('x-real-ip') ||
     'local';
 
-  if (isRateLimited(clientIp)) {
+  const guardConfig = getServerGuardConfig();
+  const rateCheck = await checkIpRateLimit(clientIp, guardConfig);
+
+  if (!rateCheck.allowed) {
     return NextResponse.json(
       {
         error: {
           code: 'RATE_LIMIT',
-          message: 'Too many analysis requests in a short window. Please wait a minute and retry.',
+          message: 'Too many requests. Please try again shortly.',
         },
       },
-      { status: 429 }
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rateCheck.retryAfterSeconds) },
+      }
     );
   }
 
@@ -58,12 +60,12 @@ export async function POST(request: Request) {
     );
   }
 
-  if (rawBody.length > MAX_RAW_BODY_BYTES) {
+  if (Buffer.byteLength(rawBody, 'utf8') > MAX_RAW_BODY_BYTES) {
     return NextResponse.json(
       {
         error: {
           code: 'PAYLOAD_TOO_LARGE',
-          message: 'Request payload exceeds the maximum allowed size.',
+          message: 'Client request exceeds the maximum allowed size.',
         },
       },
       { status: 413 }
@@ -103,32 +105,85 @@ export async function POST(request: Request) {
   }
 
   try {
-    const analysis = await analyzeClientRequest({
-      projectLabel: parsed.data.projectLabel,
-      domain: parsed.data.domain,
-      contextNote: parsed.data.contextNote,
-      requestText: parsed.data.requestText,
-    });
+    const analysis = await analyzeClientRequest(
+      {
+        projectLabel: parsed.data.projectLabel,
+        domain: parsed.data.domain,
+        contextNote: parsed.data.contextNote,
+        requestText: parsed.data.requestText,
+      },
+      async (extractorArgs) => {
+        const cacheKey = buildExtractionCacheKey(
+          extractorArgs.domain,
+          extractorArgs.originalRequest
+        );
+        const cached = getCachedExtraction(cacheKey);
+        if (cached) {
+          return cached;
+        }
+
+        return runWithInFlightDedup(cacheKey, async () => {
+          const freshCheck = getCachedExtraction(cacheKey);
+          if (freshCheck) return freshCheck;
+
+          // Ensure credentials exist before consuming a unit of daily AI budget
+          if (!process.env.GEMINI_API_KEY?.trim()) {
+            throw new GeminiExtractionError(
+              'MISSING_API_KEY',
+              'The analysis service is temporarily unavailable.',
+              503,
+              getConfiguredGeminiModel()
+            );
+          }
+
+          const budget = await checkAndConsumeDailyBudget(guardConfig);
+          if (!budget.allowed) {
+            throw new GeminiExtractionError(
+              'DAILY_LIMIT_REACHED',
+              'The daily analysis limit has been reached. Please try again later.',
+              429,
+              getConfiguredGeminiModel()
+            );
+          }
+
+          const fresh = await extractRequirementsWithGemini(extractorArgs);
+          setCachedExtraction(
+            cacheKey,
+            fresh,
+            guardConfig.cacheTtlMs,
+            guardConfig.maxCacheEntries
+          );
+          return fresh;
+        });
+      }
+    );
+
     return NextResponse.json(analysis, { status: 200 });
   } catch (err: unknown) {
     if (err instanceof GeminiExtractionError) {
+      const ipHash = hashClientIp(clientIp);
+      console.warn(`[BriefReady API] code=${err.code} status=${err.statusCode} ip=${ipHash}`);
       return NextResponse.json(
         {
           error: {
             code: err.code,
             message: err.message,
-            modelAttempted: err.modelAttempted,
           },
         },
-        { status: err.statusCode }
+        {
+          status: err.statusCode,
+          headers:
+            err.statusCode === 429 ? { 'Retry-After': '60' } : undefined,
+        }
       );
     }
 
+    console.error('[BriefReady API] Unexpected internal error');
     return NextResponse.json(
       {
         error: {
           code: 'INTERNAL_ERROR',
-          message: 'Unexpected error while analyzing request. Please retry.',
+          message: 'The analysis service is temporarily unavailable.',
         },
       },
       { status: 500 }

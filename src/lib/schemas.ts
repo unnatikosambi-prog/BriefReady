@@ -7,6 +7,8 @@ import {
   TEMPORAL_SCOPES,
 } from './types';
 
+export const MAX_REQUEST_CHARS = 5000;
+
 export const AnalyzeRequestSchema = z.object({
   projectLabel: z
     .string()
@@ -26,8 +28,8 @@ export const AnalyzeRequestSchema = z.object({
     .refine((value) => value.trim().length >= 5, {
       message: 'Please paste a client request (at least 5 non-whitespace characters).',
     })
-    .refine((value) => value.length <= 20000, {
-      message: 'Client request cannot exceed 20,000 characters in the MVP workspace.',
+    .refine((value) => value.length <= MAX_REQUEST_CHARS, {
+      message: `Client request cannot exceed ${MAX_REQUEST_CHARS.toLocaleString()} characters.`,
     }),
 });
 

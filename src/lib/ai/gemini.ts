@@ -4,18 +4,21 @@ import type { PreAnalysisResult, ProjectDomain } from '../types';
 import { buildExtractionPrompt, SYSTEM_INSTRUCTION } from './prompt';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_MAX_OUTPUT_TOKENS = 3072;
 const GEMINI_TIMEOUT_MS = 25_000;
 
-function sanitizeUpstreamMessage(raw: string): string {
+export function sanitizeUpstreamMessage(raw: string): string {
   return raw
     .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]')
     .replace(/AIza[0-9A-Za-z\-_]{20,}/g, '[REDACTED_API_KEY]')
-    .slice(0, 240);
+    .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, 'Bearer [REDACTED]')
+    .slice(0, 180);
 }
 
 export type GeminiErrorCode =
   | 'MISSING_API_KEY'
   | 'RATE_LIMIT'
+  | 'DAILY_LIMIT_REACHED'
   | 'TIMEOUT'
   | 'MALFORMED_AI_RESPONSE'
   | 'UPSTREAM_ERROR';
@@ -41,6 +44,14 @@ export class GeminiExtractionError extends Error {
 
 export function getConfiguredGeminiModel(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
+
+export function getConfiguredMaxOutputTokens(): number {
+  const raw = process.env.GEMINI_MAX_OUTPUT_TOKENS?.trim();
+  if (!raw) return DEFAULT_MAX_OUTPUT_TOKENS;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 512) return DEFAULT_MAX_OUTPUT_TOKENS;
+  return Math.min(parsed, 4096);
 }
 
 const GEMINI_RESPONSE_SCHEMA: Schema = {
@@ -166,7 +177,7 @@ export function parseAndValidateAIResponse(
   if (!cleaned) {
     throw new GeminiExtractionError(
       'MALFORMED_AI_RESPONSE',
-      'AI model returned an empty response. Please retry analysis.',
+      'The analysis service is temporarily unavailable.',
       502,
       modelUsed
     );
@@ -178,7 +189,7 @@ export function parseAndValidateAIResponse(
   } catch {
     throw new GeminiExtractionError(
       'MALFORMED_AI_RESPONSE',
-      'AI model returned invalid JSON that failed structured parsing. Please retry.',
+      'The analysis service is temporarily unavailable.',
       502,
       modelUsed
     );
@@ -186,13 +197,9 @@ export function parseAndValidateAIResponse(
 
   const validation = AIExtractionPayloadSchema.safeParse(parsedJson);
   if (!validation.success) {
-    const issueSummary = validation.error.issues
-      .slice(0, 3)
-      .map((i) => `${i.path.join('.') || 'root'}: ${i.message}`)
-      .join('; ');
     throw new GeminiExtractionError(
       'MALFORMED_AI_RESPONSE',
-      `AI response failed strict schema validation (${issueSummary}). Please retry.`,
+      'The analysis service is temporarily unavailable.',
       502,
       modelUsed
     );
@@ -214,11 +221,12 @@ export async function extractRequirementsWithGemini(args: {
 }): Promise<GeminiExtractionResult> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   const model = getConfiguredGeminiModel();
+  const maxOutputTokens = getConfiguredMaxOutputTokens();
 
   if (!apiKey) {
     throw new GeminiExtractionError(
       'MISSING_API_KEY',
-      'Server configuration incomplete: GEMINI_API_KEY is not configured in environment variables.',
+      'The analysis service is temporarily unavailable.',
       503,
       model
     );
@@ -238,11 +246,22 @@ export async function extractRequirementsWithGemini(args: {
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
           temperature: 0.1,
+          maxOutputTokens,
           responseMimeType: 'application/json',
           responseSchema: GEMINI_RESPONSE_SCHEMA,
           abortSignal: controller.signal,
         },
       });
+
+      const finishReason = response.candidates?.[0]?.finishReason;
+      if (finishReason === 'MAX_TOKENS') {
+        throw new GeminiExtractionError(
+          'MALFORMED_AI_RESPONSE',
+          'The analysis service is temporarily unavailable.',
+          502,
+          targetModel
+        );
+      }
 
       const rawText = response.text ?? '';
       const payload = parseAndValidateAIResponse(rawText, targetModel);
@@ -257,8 +276,10 @@ export async function extractRequirementsWithGemini(args: {
       return await attemptModel(model);
     } catch (firstErr: unknown) {
       const msg = firstErr instanceof Error ? firstErr.message.toLowerCase() : String(firstErr).toLowerCase();
-      // If configured model is deprecated/unavailable (404), retry once with DEFAULT_GEMINI_MODEL
-      if (model !== DEFAULT_GEMINI_MODEL && (msg.includes('404') || msg.includes('not_found') || msg.includes('no longer available'))) {
+      if (
+        model !== DEFAULT_GEMINI_MODEL &&
+        (msg.includes('404') || msg.includes('not_found') || msg.includes('no longer available'))
+      ) {
         return await attemptModel(DEFAULT_GEMINI_MODEL);
       }
       throw firstErr;
@@ -278,33 +299,30 @@ export async function extractRequirementsWithGemini(args: {
     ) {
       throw new GeminiExtractionError(
         'TIMEOUT',
-        'AI extraction timed out after 25 seconds. Please try analyzing again.',
+        'The analysis took too long. Please try again shortly.',
         504,
         model
       );
     }
 
-    if (lower.includes('429') || lower.includes('quota') || lower.includes('rate limit')) {
+    if (
+      lower.includes('429') ||
+      lower.includes('quota') ||
+      lower.includes('rate limit') ||
+      lower.includes('resource_exhausted')
+    ) {
       throw new GeminiExtractionError(
         'RATE_LIMIT',
-        'Gemini API rate limit reached. Wait a few seconds and retry.',
+        'Too many requests. Please try again shortly.',
         429,
         model
       );
     }
 
-    if (lower.includes('api key') || lower.includes('permission') || lower.includes('401') || lower.includes('403')) {
-      throw new GeminiExtractionError(
-        'UPSTREAM_ERROR',
-        'Gemini API authentication failed. Verify the server GEMINI_API_KEY configuration.',
-        502,
-        model
-      );
-    }
-
+    console.error('[BriefReady AI Error]', sanitizeUpstreamMessage(message));
     throw new GeminiExtractionError(
       'UPSTREAM_ERROR',
-      `Gemini API request failed: ${sanitizeUpstreamMessage(message)}`,
+      'The analysis service is temporarily unavailable.',
       502,
       model
     );

@@ -64,15 +64,15 @@ export function QuestionsPanel({
   const selectedQuestions = questions.filter((q) => selectedIds.has(q.id));
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 animate-reveal">
+    <div className="mx-auto max-w-4xl space-y-3.5 animate-reveal">
       {/* Header & Copy Controls */}
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 pb-4">
+      <div className="flex flex-wrap items-end justify-between gap-2.5 border-b border-slate-200 pb-3">
         <div>
-          <h1 className="font-display text-2xl font-medium text-slate-950">
+          <h1 className="font-display text-xl sm:text-2xl font-medium text-slate-950">
             Client clarification questions ({questions.length})
           </h1>
           <p className="text-xs text-slate-600 mt-0.5">
-            Prioritised by scope and delivery impact. Edit wording if needed before sending.
+            Prioritised by scope impact. Edit wording if needed or open Message/Email drafts.
           </p>
         </div>
 
@@ -142,13 +142,13 @@ export function QuestionsPanel({
         </div>
       </div>
 
-      {/* Editorial Question List */}
+      {/* Bounded Scrollable Question List */}
       {filteredQuestions.length === 0 ? (
-        <div className="rounded-md border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-sm border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           No clarification questions in this priority filter.
         </div>
       ) : (
-        <div className="rounded-md border border-slate-200 bg-white divide-y divide-slate-200">
+        <div className="rounded-sm border border-slate-200 bg-white divide-y divide-slate-200 lg:max-h-[calc(100vh-12.5rem)] overflow-y-auto brief-scroll">
           {filteredQuestions.map((q, idx) => {
             const isChecked = selectedIds.has(q.id);
             const borderColor =
@@ -161,7 +161,7 @@ export function QuestionsPanel({
             return (
               <div
                 key={q.id}
-                className={`p-4 sm:p-5 border-l-[3px] ${borderColor} ${
+                className={`p-3.5 border-l-[3px] ${borderColor} ${
                   isChecked ? 'bg-white' : 'bg-slate-50/70 opacity-75'
                 }`}
               >
