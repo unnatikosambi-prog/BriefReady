@@ -28,20 +28,32 @@ function isCleanConfirmedExclusion(req: VerifiedRequirement): boolean {
   );
 }
 
-function toFactItem(req: VerifiedRequirement): BriefFactItem {
+function toFactItem(req: VerifiedRequirement, isExclusion = false): BriefFactItem {
   return {
     id: `fact-${req.id}`,
     text: req.title,
     requirementId: req.id,
     sourceQuote: req.evidence.matchedText ?? req.evidence.proposedQuote,
     evidenceMethod: req.evidence.method,
+    isExclusion,
   };
 }
 
 /**
- * Generates the 10-section Project Brief strictly from verified client-stated facts.
+ * Generates the 10-section Project Brief strictly from verified client-stated facts:
+ * 1. Project overview
+ * 2. Objectives
+ * 3. Confirmed deliverables
+ * 4. Functional requirements
+ * 5. Design requirements
+ * 6. Constraints and exclusions
+ * 7. Deadlines
+ * 8. Responsibilities
+ * 9. Acceptance criteria
+ * 10. Pending decisions
+ *
  * Never promotes Unclear, Missing, or unverified assumptions into Confirmed sections.
- * Leaves unresolved sections as "To be confirmed."
+ * Leaves unresolved fields as "To be confirmed."
  */
 export function buildProjectBrief(args: {
   projectLabel: string;
@@ -89,7 +101,7 @@ export function buildProjectBrief(args: {
   }
 
   const byCategory = (categories: string[]) =>
-    confirmedFacts.filter((r) => categories.includes(r.category)).map(toFactItem);
+    confirmedFacts.filter((r) => categories.includes(r.category)).map((r) => toFactItem(r));
 
   const overviewFacts: BriefFactItem[] = [];
   if (confirmedFacts.length > 0 || confirmedExclusions.length > 0) {
@@ -102,11 +114,14 @@ export function buildProjectBrief(args: {
     });
   }
 
+  const constraintFacts = byCategory(['Technical constraints', 'Budget']);
+  const exclusionFacts = confirmedExclusions.map((r) => toFactItem(r, true));
+
   const sections: BriefSection[] = [
     {
       key: 'projectOverview',
-      title: '1. Project Overview',
-      subtitle: 'High-level context derived strictly from verified request wording.',
+      title: '1. Project overview',
+      subtitle: 'Context grounded strictly in verified client-stated scope.',
       clientStatedFacts: overviewFacts,
       fallbackText:
         'To be confirmed. (Initial request did not establish enough verified scope for an overview.)',
@@ -114,77 +129,77 @@ export function buildProjectBrief(args: {
     },
     {
       key: 'confirmedObjectives',
-      title: '2. Confirmed Objectives',
+      title: '2. Objectives',
       subtitle: 'Explicit client goals verified against source wording.',
       clientStatedFacts: confirmedFacts
         .filter((r) => r.category === 'Deliverables' || r.category === 'Functionality')
         .slice(0, 3)
-        .map(toFactItem),
+        .map((r) => toFactItem(r)),
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
     {
       key: 'confirmedDeliverables',
-      title: '3. Confirmed Deliverables',
-      subtitle: 'Pages, apps, or tangible outputs explicitly stated and verified.',
+      title: '3. Confirmed deliverables',
+      subtitle: 'Pages, screens, or tangible outputs explicitly requested and verified.',
       clientStatedFacts: byCategory(['Deliverables']),
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
     {
       key: 'confirmedFunctionality',
-      title: '4. Confirmed Functionality',
-      subtitle: 'Verified functional features (exclusions and vague items kept out).',
+      title: '4. Functional requirements',
+      subtitle: 'Verified functional features (excluded, vague, and future items kept out).',
       clientStatedFacts: byCategory(['Functionality']),
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
     {
-      key: 'constraints',
-      title: '5. Constraints (Design, Content, Technical & Budget)',
-      subtitle: 'Explicitly confirmed platform, tech stack, design, content, or budget bounds.',
-      clientStatedFacts: byCategory(['Design', 'Content', 'Technical constraints', 'Budget']),
+      key: 'designRequirements',
+      title: '5. Design requirements',
+      subtitle: 'Verified aesthetic references, brand assets, UX, or content specifications.',
+      clientStatedFacts: byCategory(['Design', 'Content']),
+      fallbackText: 'To be confirmed.',
+      userNotes: '',
+    },
+    {
+      key: 'constraintsAndExclusions',
+      title: '6. Constraints and exclusions',
+      subtitle: 'Verified technical/budget constraints and items explicitly excluded from scope.',
+      clientStatedFacts: [...constraintFacts, ...exclusionFacts],
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
     {
       key: 'deadlineAndMilestones',
-      title: '6. Deadline and Milestones',
-      subtitle: 'Only concrete dates or agreed milestones (vague urgency like "ASAP" stays pending).',
+      title: '7. Deadlines',
+      subtitle: 'Concrete target dates or milestones only (vague urgency like "ASAP" stays pending).',
       clientStatedFacts: byCategory(['Deadline']),
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
     {
       key: 'responsibilities',
-      title: '7. Responsibilities',
-      subtitle: 'Verified ownership of copy, assets, hosting, accounts, and approvals.',
+      title: '8. Responsibilities',
+      subtitle: 'Verified ownership of copy, media assets, accounts, hosting, or approvals.',
       clientStatedFacts: byCategory(['Responsibilities']),
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
     {
       key: 'acceptanceCriteria',
-      title: '8. Acceptance Criteria',
-      subtitle: 'Measurable benchmarks or definition-of-done conditions.',
+      title: '9. Acceptance criteria',
+      subtitle: 'Measurable quality benchmarks or definition-of-done conditions.',
       clientStatedFacts: byCategory(['Acceptance criteria']),
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
     {
       key: 'pendingDecisions',
-      title: '9. Pending Decisions',
-      subtitle: 'Unclear items, missing decisions, contradictions, and scope tensions awaiting client reply.',
+      title: '10. Pending decisions',
+      subtitle: 'Unclear items, missing decisions, contradictions, and scope tensions awaiting client confirmation.',
       clientStatedFacts: pendingItems,
-      fallbackText: 'No pending decisions identified.',
-      userNotes: '',
-    },
-    {
-      key: 'explicitExclusions',
-      title: '10. Explicit Exclusions',
-      subtitle: 'Items the client explicitly excluded or asked to skip for now.',
-      clientStatedFacts: confirmedExclusions.map(toFactItem),
-      fallbackText: 'None explicitly excluded in the original request.',
+      fallbackText: 'To be confirmed.',
       userNotes: '',
     },
   ];
@@ -203,15 +218,16 @@ export function formatBriefSectionAsText(section: BriefSection): string {
   if (section.clientStatedFacts.length > 0) {
     lines.push('Client-stated (verified):');
     for (const fact of section.clientStatedFacts) {
+      const prefix = fact.isExclusion ? '[Excluded] ' : '';
       const quoteSuffix = fact.sourceQuote ? ` [Source: "${fact.sourceQuote}"]` : '';
-      lines.push(`- ${fact.text}${quoteSuffix}`);
+      lines.push(`- ${prefix}${fact.text}${quoteSuffix}`);
     }
   } else {
     lines.push(`Client-stated (verified): ${section.fallbackText}`);
   }
 
   if (section.userNotes.trim()) {
-    lines.push('Freelancer notes / edits:');
+    lines.push('User notes / edits:');
     lines.push(section.userNotes.trim());
   }
 
@@ -234,8 +250,9 @@ export function formatCompleteBriefAsMarkdown(brief: ProjectBrief): string {
     if (section.clientStatedFacts.length > 0) {
       lines.push('**Client-stated (verified):**');
       for (const fact of section.clientStatedFacts) {
+        const prefix = fact.isExclusion ? '**[Excluded]** ' : '';
         const quoteSuffix = fact.sourceQuote ? ` — _Source: "${fact.sourceQuote}"_` : '';
-        lines.push(`- ${fact.text}${quoteSuffix}`);
+        lines.push(`- ${prefix}${fact.text}${quoteSuffix}`);
       }
     } else {
       lines.push(`**Client-stated (verified):** ${section.fallbackText}`);

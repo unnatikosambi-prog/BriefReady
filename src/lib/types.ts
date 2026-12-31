@@ -248,12 +248,12 @@ export type BriefSectionKey =
   | 'confirmedObjectives'
   | 'confirmedDeliverables'
   | 'confirmedFunctionality'
-  | 'constraints'
+  | 'designRequirements'
+  | 'constraintsAndExclusions'
   | 'deadlineAndMilestones'
   | 'responsibilities'
   | 'acceptanceCriteria'
-  | 'pendingDecisions'
-  | 'explicitExclusions';
+  | 'pendingDecisions';
 
 export interface BriefFactItem {
   id: string;
@@ -261,6 +261,7 @@ export interface BriefFactItem {
   requirementId: string | null;
   sourceQuote: string | null;
   evidenceMethod: EvidenceMethod | null;
+  isExclusion?: boolean;
 }
 
 export interface BriefSection {

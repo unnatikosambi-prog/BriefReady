@@ -1,26 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f7f8fa;
+  --bg-canvas: #f8f7f4;
   --bg-paper: #ffffff;
-  --bg-rail: #0b1628;
-  --bg-rail-hover: #13233d;
-  --border-subtle: #e2e8f0;
+  --bg-archival: #fcfbf8;
+  --bg-navy: #0b1628;
+  --border-subtle: #e5e7eb;
   --border-strong: #cbd5e1;
   --text-primary: #0f172a;
   --text-secondary: #334155;
   --text-muted: #64748b;
-  --accent-teal: #0d9488;
-  --accent-teal-dark: #0f766e;
-  --status-confirmed-bg: #ecfdf5;
-  --status-confirmed-text: #065f46;
-  --status-confirmed-border: #a7f3d0;
-  --status-unclear-bg: #fffbeb;
-  --status-unclear-text: #92400e;
-  --status-unclear-border: #fde68a;
-  --status-missing-bg: #fff1f2;
-  --status-missing-text: #9f1239;
-  --status-missing-border: #fecdd3;
+  --accent-teal: #0f766e;
+  --accent-amber: #b45309;
+  --accent-coral: #be123c;
 }
 
 * {
@@ -40,7 +32,6 @@ body {
   font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-/* Crisp custom scrollbars for split-screen inspection */
 .brief-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;

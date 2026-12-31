@@ -11,7 +11,6 @@ import {
 } from '@/components/RequestInputPanel';
 import { SplitEvidenceView } from '@/components/SplitEvidenceView';
 import { buildProjectBrief } from '@/lib/output/brief';
-import { SAMPLE_REQUESTS } from '@/lib/samples';
 import type {
   AnalysisResponse,
   BriefSectionKey,
@@ -23,11 +22,9 @@ import type {
 import { buildDomainChecklist } from '@/lib/verification/checklists';
 
 export default function HomePage() {
-  const defaultPreset = SAMPLE_REQUESTS[0];
-
-  const [projectLabel, setProjectLabel] = useState<string>(defaultPreset.projectLabel);
-  const [domain, setDomain] = useState<ProjectDomain>(defaultPreset.domain);
-  const [requestText, setRequestText] = useState<string>(defaultPreset.requestText);
+  const [projectLabel, setProjectLabel] = useState<string>('');
+  const [domain, setDomain] = useState<ProjectDomain>('Website');
+  const [requestText, setRequestText] = useState<string>('');
 
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('intake');

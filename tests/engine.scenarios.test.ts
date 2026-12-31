@@ -334,9 +334,11 @@ describe('BriefReady 10+ Required Scenarios & Edge Cases', () => {
       contradictionsAndTensions: [],
     });
     expect(cleanResult.metrics.exclusionCount).toBe(1);
-    expect(
-      cleanResult.brief.sections.find((s) => s.key === 'explicitExclusions')?.clientStatedFacts
-    ).toHaveLength(1);
+    const constraintsFacts = cleanResult.brief.sections.find(
+      (s) => s.key === 'constraintsAndExclusions'
+    )?.clientStatedFacts;
+    expect(constraintsFacts).toHaveLength(1);
+    expect(constraintsFacts?.[0].isExclusion).toBe(true);
     expect(
       cleanResult.brief.sections.find((s) => s.key === 'confirmedFunctionality')?.clientStatedFacts
     ).toHaveLength(0);
