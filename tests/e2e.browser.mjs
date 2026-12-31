@@ -285,15 +285,15 @@ async function runE2E() {
     // Navigate from Landing Final CTA to /workspace
     await page.getByRole('link', { name: /Start with your client request\./i }).click();
     await page.waitForURL('**/workspace');
-    await page.getByRole('heading', { name: /Clarify a client project request/i }).waitFor();
+    await page.getByRole('heading', { name: /New requirement clarification/i }).waitFor();
     console.log('✓ Phase 0 passed: Landing page composition, interactive bakery demo, and /workspace navigation');
 
     // ============================================================
-    // PHASE A: Real unmocked Intake & MISSING_API_KEY error behavior
+    // PHASE A: Real unmocked Intake, Atomic Example Switch & MISSING_API_KEY
     // ============================================================
     if (process.env.E2E_SCREENSHOT_DIR) {
       await page.waitForTimeout(220);
-      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v2-workspace-intake.png'), fullPage: false });
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-intake-desktop.png'), fullPage: false });
     }
 
     // Verify no technical pre-analysis stat dashboard clutters Intake before analysis
@@ -302,6 +302,20 @@ async function runE2E() {
       0,
       'Technical analysis details should be hidden on initial Intake screen'
     );
+
+    // Verify no Recent Analyses history appears before any analysis runs
+    assert.equal(
+      await page.getByText(/Recent Analyses \(Session\)/i).count(),
+      0,
+      'Recent Analyses section must remain hidden until at least one real analysis completes'
+    );
+
+    // Verify workflow indicator shows connected 4 stages
+    const workflowNav = page.locator('nav[aria-label="Workflow progress"]');
+    await workflowNav.getByText('Request Intake').waitFor();
+    await workflowNav.getByText('Requirement Analysis').waitFor();
+    await workflowNav.getByText('Evidence Review').waitFor();
+    await workflowNav.getByText('Project Brief').waitFor();
 
     // Verify no horizontal overflow on desktop
     const desktopOverflow = await page.evaluate(
@@ -314,14 +328,36 @@ async function runE2E() {
     await textarea.fill('Hi');
     await page.getByText('Enter at least 5 characters to analyse.').waitFor();
     assert.equal(
-      await page.getByRole('button', { name: /Analyse request/i }).isDisabled(),
+      await page.getByRole('button', { name: /Analyse Request/i }).isDisabled(),
       true,
       'Analyse button must be disabled for < 5 characters'
     );
 
-    // Click compact example selector button and test real 503 error
+    // Test atomic example switching: load Hinglish (Mobile Application) -> switch to Vague Bakery (Website)
+    await page.getByRole('button', { name: /Example requests/i }).click();
+    await page.getByRole('button', { name: /Hinglish WhatsApp Brief/i }).click();
+    assert.equal(await page.locator('#project-label-input').inputValue(), 'Kirana Delivery App');
+    assert.equal(
+      await page.getByRole('radio', { name: 'Mobile Application', exact: true }).getAttribute('aria-checked'),
+      'true',
+      'Loading Hinglish example must update domain to Mobile Application'
+    );
+
+    await page.getByRole('button', { name: /Example requests/i }).click();
     await page.getByRole('button', { name: /Vague Bakery Website/i }).click();
-    await page.getByRole('button', { name: /Analyse request/i }).click();
+    assert.equal(
+      await page.locator('#project-label-input').inputValue(),
+      'Artisan Bakery Site',
+      'Switching examples must replace previous project name'
+    );
+    assert.equal(
+      await page.getByRole('radio', { name: 'Website', exact: true }).getAttribute('aria-checked'),
+      'true',
+      'Switching examples must replace previous project domain'
+    );
+
+    // Test real unmocked 503 MISSING_API_KEY error & Setup Guide link
+    await page.getByRole('button', { name: /Analyse Request/i }).click();
     const errorAlert = page.locator('[role="alert"]', { hasText: 'Analysis failed' });
     await errorAlert.waitFor({ timeout: 10000 });
     const alertText = await errorAlert.innerText();
@@ -329,7 +365,12 @@ async function runE2E() {
       alertText.includes('MISSING_API_KEY'),
       `Expected MISSING_API_KEY alert when unconfigured, got: ${alertText}`
     );
-    console.log('✓ Phase A passed: Workspace intake studio, validation, compact examples, and real 503 MISSING_API_KEY handling');
+
+    await page.getByRole('button', { name: /Open API setup guide/i }).click();
+    await page.getByRole('heading', { name: /API & Workspace Setup/i }).waitFor();
+    await page.getByRole('button', { name: /Back to/i }).click();
+    await page.getByRole('heading', { name: /New requirement clarification/i }).waitFor();
+    console.log('✓ Phase A passed: Intake, validation, atomic example switching, MISSING_API_KEY & Help Setup verified');
 
     // ============================================================
     // PHASE B: Full E2E UI workflow driven by real pipeline engine
@@ -346,10 +387,11 @@ async function runE2E() {
       const analysisResponse = assembleVerifiedAnalysis({
         projectLabel: postData.projectLabel || '',
         domain: postData.domain,
+        contextNote: postData.contextNote || '',
         originalRequest: postData.requestText,
         preAnalysis,
         extraction,
-        modelUsed: 'gemini-2.5-flash (e2e-harness-verified)',
+        modelUsed: 'gemini-3.5-flash-lite (e2e-harness-verified)',
       });
       await route.fulfill({
         status: 200,
@@ -359,6 +401,7 @@ async function runE2E() {
     });
 
     await page.locator('#project-label-input').fill('Audit Verification Site');
+    await page.locator('#project-context-input').fill('Client intake email');
     await page.getByRole('radio', { name: 'Website', exact: true }).click();
     await textarea.fill(complexRequest);
 
@@ -369,21 +412,37 @@ async function runE2E() {
       'Error banner must clear on text edit'
     );
 
-    // Click Analyse request
-    await page.getByRole('button', { name: /Analyse request/i }).click();
+    // Click Analyse Request
+    await page.getByRole('button', { name: /Analyse Request/i }).click();
     await page.getByRole('heading', { name: /Original client request/i }).waitFor({ timeout: 10000 });
     assert.equal(routeCallCount, 1);
+
     if (process.env.E2E_SCREENSHOT_DIR) {
       await page.waitForTimeout(220);
-      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v2-workspace-evidence.png'), fullPage: false });
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-evidence-desktop.png'), fullPage: false });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.waitForTimeout(150);
+      const laptopOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+      );
+      assert.equal(laptopOverflow, false, 'Workspace laptop (1280x800) layout must have zero horizontal overflow');
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-evidence-laptop.png'), fullPage: false });
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(150);
     }
 
-    // 1. Verify expandable Analysis details disclosure works inside review workspace
+    // 1. Verify Right Rail (Questions, Unresolved decisions & Project Context) in 3-pane Evidence View
+    const rightRail = page.locator('aside[aria-label="Clarification questions and project context"]');
+    await rightRail.getByText('Client intake email').waitFor();
+    await rightRail.getByText(/Unresolved decisions/i).waitFor();
+    await rightRail.getByRole('button', { name: 'Copy', exact: true }).first().click();
+
+    // 2. Verify expandable Analysis details disclosure works inside review workspace
     await page.getByRole('button', { name: /Analysis details/i }).click();
     await page.locator('[aria-label="Technical analysis details"]').waitFor();
     await page.getByRole('button', { name: /Analysis details/i }).click();
 
-    // 2. Verify original request preserved character-for-character
+    // 3. Verify original request preserved character-for-character
     const verbatimContainer = page.locator('[aria-label="Original client request with evidence highlights"]');
     const renderedSourceText = await verbatimContainer.textContent();
     assert.equal(
@@ -392,7 +451,7 @@ async function runE2E() {
       'Verbatim source text must match originalRequest character-for-character'
     );
 
-    // 3. Verify Contradiction Banner surfaced 5 vs 3 pages
+    // 4. Verify Contradiction Banner surfaced 5 vs 3 pages
     await page.getByText(/Conflicting page count \(5 vs\. 3 pages\)/i).waitFor();
     await page.getByRole('button', { name: /Highlight in source/i }).nth(1).click();
     assert.equal(
@@ -401,11 +460,11 @@ async function runE2E() {
       'Clicking contradiction quote must highlight exact span in verbatim pane'
     );
 
-    // 4. Verify Guardrails: Hallucinated Stripe item is Flagged Unsupported and Confirm button is disabled!
+    // 5. Verify Guardrails: Hallucinated Stripe item is Flagged Unsupported and Confirm button is disabled!
     const hallucinatedArticle = page.locator('article', {
       hasText: 'Hallucinated Stripe subscription billing',
     });
-    await hallucinatedArticle.getByText('Unsupported Quote').waitFor();
+    await hallucinatedArticle.getByText('Unsupported quote').waitFor();
     await hallucinatedArticle.getByText('Unsupported or insufficient evidence').waitFor();
     assert.equal(
       await hallucinatedArticle.getByRole('button', { name: 'Confirm', exact: true }).isDisabled(),
@@ -413,13 +472,13 @@ async function runE2E() {
       'Hallucinated requirement without verifiable quote must have Confirm button disabled'
     );
 
-    // 5. Verify Typo-tolerant match ("contcat form") and human Confirm action updates Brief & Checklist
+    // 6. Verify Typo-tolerant match ("contcat form") and human Confirm action updates Brief & Checklist
     const contactArticle = page.locator('article', { hasText: 'Contact form (typo-matched)' });
     await contactArticle.getByText(/Typo-tolerant match/i).waitFor();
     await contactArticle.getByRole('button', { name: 'Confirm', exact: true }).click();
     await contactArticle.getByText('Human adjusted').waitFor();
 
-    // 6. Verify bidirectional highlight click (click highlighted "modern" on left -> selects Modern card on right)
+    // 7. Verify bidirectional highlight click (click highlighted "modern" on left -> selects Modern row)
     await verbatimContainer.getByText('modern', { exact: true }).click();
     const modernArticle = page.locator('article', { hasText: 'Modern aesthetic design' });
     assert(
@@ -427,7 +486,7 @@ async function runE2E() {
       'Clicking highlight in left pane must focus corresponding finding'
     );
 
-    // 7. Test filter tabs & signal overlay switcher
+    // 8. Test filter tabs & signal overlay switcher
     await page.getByRole('button', { name: /^Signals$/i }).click();
     assert.equal(await verbatimContainer.textContent(), complexRequest, 'Signals overlay must preserve verbatim text');
     await page.getByRole('button', { name: /^Findings$/i }).click();
@@ -436,8 +495,12 @@ async function runE2E() {
     assert.equal(await page.locator('article').count(), 1, 'Exclusions filter should show 1 item');
     await page.getByRole('button', { name: /^All \(/i }).click();
 
-    // 8. Navigate to Checklist (Improvement C) & verify contradicted Pages area is Partial/Unclear
-    await page.locator('nav[aria-label="Workspace views"]').getByRole('button', { name: /Checklist/i }).click();
+    // Helper for desktop sidebar navigation
+    const desktopSidebar = page.locator('aside').first();
+    await desktopSidebar.getByText(/Recent Analyses \(Session\)/i).waitFor();
+
+    // 9. Navigate via sidebar to Domain Checklist (Improvement C)
+    await desktopSidebar.getByRole('button', { name: /Domain checklist/i }).click();
     await page.getByText(/recommended clarification areas \/ missing decisions/i).waitFor();
     const pagesStatusSelect = page.locator('#status-chk-website-1');
     assert.equal(
@@ -455,8 +518,10 @@ async function runE2E() {
     await page.getByRole('button', { name: /Inspect in source/i }).first().click();
     await page.getByRole('heading', { name: /Original client request/i }).waitFor();
 
-    // 9. Navigate to Client questions, test filter, selection, inline edit, and clipboard Copy
-    await page.locator('nav[aria-label="Workspace views"]').getByRole('button', { name: /Client questions/i }).click();
+    // 10. Navigate via sidebar to Clarification questions, verify labels, edit & clipboard Copy
+    await desktopSidebar.getByRole('button', { name: /Clarification questions/i }).click();
+    await page.getByText(/Decision needing clarification:/i).first().waitFor();
+    await page.getByText(/Why it matters:/i).first().waitFor();
     const firstCheckbox = page.locator('input[type="checkbox"]').first();
     await firstCheckbox.uncheck();
     await page.getByRole('button', { name: /Copy Selected/i }).waitFor();
@@ -472,14 +537,22 @@ async function runE2E() {
       'Clipboard must receive edited questions text'
     );
 
-    // 10. Navigate to Editable Project brief (10 sections), verify Design & Constraints/Exclusions, edit & export
-    await page.locator('nav[aria-label="Workspace views"]').getByRole('button', { name: /Project brief/i }).click();
+    // 11. Navigate via sidebar to Editable Project Brief (12 sections), verify edits & export
+    await desktopSidebar.getByRole('button', { name: /Project brief/i }).click();
     await page.getByText('5. Design requirements').waitFor();
     await page.getByText('6. Constraints and exclusions').waitFor();
+    await page.getByText('10. Unclear requirements').waitFor();
+    await page.getByText('11. Missing decisions').waitFor();
+    await page.getByText('12. Pending client confirmations').waitFor();
     await page.getByText('To be confirmed.').first().waitFor();
     await page.locator('input[aria-label="Brief document title"]').fill('Audit Site — Edited Title');
     await page.locator('#brief-edit-confirmedDeliverables').fill('Freelancer note: Awaiting page count confirmation.');
     await page.getByText('Edited', { exact: true }).waitFor();
+
+    if (process.env.E2E_SCREENSHOT_DIR) {
+      await page.waitForTimeout(220);
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-brief-desktop.png'), fullPage: false });
+    }
 
     await page.getByRole('button', { name: /Copy Complete Brief/i }).click();
     await page.getByText('Copied Complete Brief').waitFor();
@@ -507,48 +580,71 @@ async function runE2E() {
     await page.getByRole('button', { name: /Print \/ PDF/i }).click();
     assert.equal(await page.evaluate(() => window.__printCalled), true, 'Print button must call window.print()');
 
-    // 10. Test Re-analyse from non-intake tab
-    if (process.env.E2E_SCREENSHOT_DIR) {
-      await page.waitForTimeout(220);
-      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v2-workspace-brief.png'), fullPage: false });
-    }
+    // 12. Test Re-analyse from workflow bar
     await page.getByRole('button', { name: /Re-analyse/i }).click();
     await page.getByRole('heading', { name: /Original client request/i }).waitFor();
     assert.equal(routeCallCount, 2, 'Re-analyse must re-invoke /api/analyze');
 
-    // 12. Test stale analysis cleared when loading a different request
-    await page.getByRole('button', { name: /Edit request/i }).click();
-    await page.getByRole('button', { name: /Hinglish WhatsApp Brief/i }).click();
-    assert.equal(
-      await page.locator('nav[aria-label="Workspace views"]').count(),
-      0,
-      'Changing request text must invalidate stale analysis tabs until re-analysed'
-    );
+    // 13. Test New Analysis resets all intake fields cleanly & run Hinglish session switch
+    await desktopSidebar.getByRole('button', { name: /New Analysis/i }).click();
+    await page.getByRole('heading', { name: /New requirement clarification/i }).waitFor();
+    assert.equal(await page.locator('#project-label-input').inputValue(), '');
+    assert.equal(await page.locator('#project-context-input').inputValue(), '');
+    assert.equal(await textarea.inputValue(), '');
 
-    // Run Hinglish request end-to-end
-    await page.getByRole('button', { name: /Analyse request/i }).click();
+    await page.getByRole('button', { name: /Example requests/i }).click();
+    await page.getByRole('button', { name: /Hinglish WhatsApp Brief/i }).click();
+    await page.getByRole('button', { name: /Analyse Request/i }).click();
     await page.getByText(/Hinglish-aware match/i).waitFor({ timeout: 10000 });
 
+    // Switch back to Audit Verification Site via sidebar Recent Analyses
+    await desktopSidebar.getByRole('button', { name: /Audit Verification Site/i }).first().click();
+    await page.getByText(/Conflicting page count \(5 vs\. 3 pages\)/i).waitFor();
+
     // ============================================================
-    // PHASE C: Mobile Responsive Layout Verification (390x844)
+    // PHASE C: Responsive Layout Verification (Tablet 768x1024 & Mobile 390x844)
     // ============================================================
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.waitForTimeout(180);
+    const tabletOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    assert.equal(tabletOverflow, false, 'Tablet (768x1024) layout had horizontal overflow');
+    if (process.env.E2E_SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-evidence-tablet.png'), fullPage: false });
+    }
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
     if (process.env.E2E_SCREENSHOT_DIR) {
-      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v2-workspace-mobile.png'), fullPage: false });
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-evidence-mobile.png'), fullPage: false });
     }
-    for (const tabLabel of ['Evidence review', 'Project brief', 'Client questions', 'Checklist', 'Request']) {
-      await page.locator('nav[aria-label="Mobile workspace navigation"] button', { hasText: tabLabel }).click();
-      await page.waitForTimeout(100);
+
+    const mobileHeader = page.locator('header').first();
+    for (const viewName of ['Project brief', 'Clarification questions', 'Domain checklist', 'Evidence review']) {
+      await mobileHeader.getByRole('button', { name: /Toggle workspace navigation/i }).click();
+      await mobileHeader.getByRole('button', { name: new RegExp(viewName, 'i') }).click();
+      await page.waitForTimeout(120);
       const mobileOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth
       );
       assert.equal(
         mobileOverflow,
         false,
-        `Mobile viewport (390x844) had horizontal overflow on tab: ${tabLabel}`
+        `Mobile viewport (390x844) had horizontal overflow on view: ${viewName}`
       );
     }
+
+    // Open Intake on Mobile via workflow strip & verify zero overflow
+    await workflowNav.getByRole('button', { name: /Request Intake/i }).click();
+    await page.waitForTimeout(150);
+    if (process.env.E2E_SCREENSHOT_DIR) {
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-intake-mobile.png'), fullPage: false });
+    }
+    const mobileIntakeOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth
+    );
+    assert.equal(mobileIntakeOverflow, false, 'Mobile Intake (390x844) had horizontal overflow');
 
     assert.equal(pageErrors.length, 0, `Uncaught page errors: ${pageErrors.join('; ')}`);
     // Expect only the single intentional 503 resource log from Phase A unmocked test; no unexpected runtime errors!

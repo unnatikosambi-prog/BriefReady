@@ -1,6 +1,7 @@
 import type {
   BriefFactItem,
   BriefSection,
+  ClarificationQuestion,
   ContradictionOrTension,
   ProjectBrief,
   ProjectDomain,
@@ -40,38 +41,63 @@ function toFactItem(req: VerifiedRequirement, isExclusion = false): BriefFactIte
 }
 
 /**
- * Generates the 10-section Project Brief strictly from verified client-stated facts:
- * 1. Project overview
- * 2. Objectives
- * 3. Confirmed deliverables
- * 4. Functional requirements
- * 5. Design requirements
- * 6. Constraints and exclusions
- * 7. Deadlines
- * 8. Responsibilities
- * 9. Acceptance criteria
- * 10. Pending decisions
+ * Generates a structured Project Brief strictly from verified client-stated facts.
+ * Explicitly separates:
+ * - Project overview & objective
+ * - Confirmed deliverables, functional, design, constraints & exclusions, deadlines, responsibilities, acceptance criteria
+ * - Unclear requirements
+ * - Missing decisions
+ * - Pending client confirmations
  *
- * Never promotes Unclear, Missing, or unverified assumptions into Confirmed sections.
- * Leaves unresolved fields as "To be confirmed."
+ * Unresolved sections always default to "To be confirmed."
  */
 export function buildProjectBrief(args: {
   projectLabel: string;
   domain: ProjectDomain;
+  contextNote?: string;
   projectSummary: string;
   modelUsed: string;
   requirements: VerifiedRequirement[];
   contradictionsAndTensions: ContradictionOrTension[];
+  questions?: ClarificationQuestion[];
 }): ProjectBrief {
-  const { projectLabel, domain, projectSummary, modelUsed, requirements, contradictionsAndTensions } =
-    args;
+  const {
+    projectLabel,
+    domain,
+    contextNote,
+    projectSummary,
+    modelUsed,
+    requirements,
+    contradictionsAndTensions,
+    questions = [],
+  } = args;
 
   const confirmedFacts = requirements.filter(isCleanConfirmedFact);
   const confirmedExclusions = requirements.filter(isCleanConfirmedExclusion);
 
-  const pendingItems: BriefFactItem[] = [];
+  const unclearItems: BriefFactItem[] = requirements
+    .filter((r) => r.classification === 'UNCLEAR')
+    .map((req) => ({
+      id: `unclear-${req.id}`,
+      text: `${req.title}${req.ambiguityReason ? ` — ${req.ambiguityReason}` : ''}`,
+      requirementId: req.id,
+      sourceQuote: req.evidence.matchedText ?? null,
+      evidenceMethod: req.evidence.method,
+    }));
+
+  const missingItems: BriefFactItem[] = requirements
+    .filter((r) => r.classification === 'MISSING')
+    .map((req) => ({
+      id: `missing-${req.id}`,
+      text: `${req.title}${req.missingDecision ? ` — ${req.missingDecision}` : ''}`,
+      requirementId: req.id,
+      sourceQuote: null,
+      evidenceMethod: req.evidence.method,
+    }));
+
+  const pendingConfirmations: BriefFactItem[] = [];
   for (const conflict of contradictionsAndTensions) {
-    pendingItems.push({
+    pendingConfirmations.push({
       id: `pending-${conflict.id}`,
       text: `[${conflict.kind === 'CONTRADICTION' ? 'Contradiction' : 'Scope Tension'}] ${conflict.title} — ${conflict.clarificationQuestion}`,
       requirementId: conflict.affectedRequirementIds[0] ?? null,
@@ -80,22 +106,17 @@ export function buildProjectBrief(args: {
     });
   }
 
-  for (const req of requirements) {
-    if (req.classification === 'UNCLEAR' || req.classification === 'MISSING') {
-      const label =
-        req.classification === 'MISSING'
-          ? 'Missing decision'
-          : req.reviewStatus === 'POLARITY_ALERT'
-            ? 'Negation review'
-            : req.reviewStatus === 'FLAGGED_UNSUPPORTED'
-              ? 'Unverified quote'
-              : 'Needs clarification';
-      pendingItems.push({
-        id: `pending-${req.id}`,
-        text: `[${label}] ${req.title}${req.ambiguityReason ? ` — ${req.ambiguityReason}` : req.missingDecision ? ` — ${req.missingDecision}` : ''}`,
-        requirementId: req.id,
-        sourceQuote: req.evidence.matchedText ?? null,
-        evidenceMethod: req.evidence.method,
+  for (const q of questions.filter((item) => item.priority === 'HIGH')) {
+    const alreadyCovered = pendingConfirmations.some((p) =>
+      p.text.toLowerCase().includes(q.question.toLowerCase().slice(0, 28))
+    );
+    if (!alreadyCovered) {
+      pendingConfirmations.push({
+        id: `confirm-${q.id}`,
+        text: `[${q.priority}] ${q.question}`,
+        requirementId: q.relatedRequirementId,
+        sourceQuote: null,
+        evidenceMethod: null,
       });
     }
   }
@@ -129,7 +150,7 @@ export function buildProjectBrief(args: {
     },
     {
       key: 'confirmedObjectives',
-      title: '2. Objectives',
+      title: '2. Project objective',
       subtitle: 'Explicit client goals verified against source wording.',
       clientStatedFacts: confirmedFacts
         .filter((r) => r.category === 'Deliverables' || r.category === 'Functionality')
@@ -173,7 +194,7 @@ export function buildProjectBrief(args: {
     {
       key: 'deadlineAndMilestones',
       title: '7. Deadlines',
-      subtitle: 'Concrete target dates or milestones only (vague urgency like "ASAP" stays pending).',
+      subtitle: 'Concrete target dates or milestones only (vague urgency like "ASAP" stays unclear).',
       clientStatedFacts: byCategory(['Deadline']),
       fallbackText: 'To be confirmed.',
       userNotes: '',
@@ -195,10 +216,26 @@ export function buildProjectBrief(args: {
       userNotes: '',
     },
     {
+      key: 'unclearRequirements',
+      title: '10. Unclear requirements',
+      subtitle: 'Mentioned phrases that remain vague, conditional, or flagged for review.',
+      clientStatedFacts: unclearItems,
+      fallbackText: 'To be confirmed.',
+      userNotes: '',
+    },
+    {
+      key: 'missingDecisions',
+      title: '11. Missing decisions',
+      subtitle: 'Important scope decisions absent from the initial client message.',
+      clientStatedFacts: missingItems,
+      fallbackText: 'To be confirmed.',
+      userNotes: '',
+    },
+    {
       key: 'pendingDecisions',
-      title: '10. Pending decisions',
-      subtitle: 'Unclear items, missing decisions, contradictions, and scope tensions awaiting client confirmation.',
-      clientStatedFacts: pendingItems,
+      title: '12. Pending client confirmations',
+      subtitle: 'High-impact contradictions, scope tensions, and sign-off decisions awaiting reply.',
+      clientStatedFacts: pendingConfirmations,
       fallbackText: 'To be confirmed.',
       userNotes: '',
     },
@@ -207,6 +244,7 @@ export function buildProjectBrief(args: {
   return {
     projectLabel: projectLabel || `Untitled ${domain} Brief`,
     domain,
+    contextNote: contextNote?.trim() || undefined,
     generatedAt: new Date().toISOString(),
     modelUsed,
     sections,
@@ -237,7 +275,7 @@ export function formatBriefSectionAsText(section: BriefSection): string {
 export function formatCompleteBriefAsMarkdown(brief: ProjectBrief): string {
   const header = [
     `# Project Brief: ${brief.projectLabel}`,
-    `Domain: ${brief.domain}`,
+    `Domain: ${brief.domain}${brief.contextNote ? ` | Context: ${brief.contextNote}` : ''}`,
     `Generated: ${new Date(brief.generatedAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}`,
     `Extraction model: ${brief.modelUsed} (verified deterministically by BriefReady)`,
     '',

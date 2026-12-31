@@ -2,11 +2,15 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
+  Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Eye,
   ShieldAlert,
 } from 'lucide-react';
+import { copyToClipboardWithFallback } from '@/lib/clipboard';
 import type {
   AnalysisResponse,
   Classification,
@@ -53,6 +57,8 @@ interface SplitEvidenceViewProps {
     }
   ) => void;
   onJumpToQuestions: () => void;
+  onJumpToChecklist?: () => void;
+  onJumpToBrief?: () => void;
 }
 
 export function SplitEvidenceView({
@@ -61,10 +67,13 @@ export function SplitEvidenceView({
   onSelectRequirement,
   onHumanUpdateRequirement,
   onJumpToQuestions,
+  onJumpToChecklist,
+  onJumpToBrief,
 }: SplitEvidenceViewProps) {
   const [filterMode, setFilterMode] = useState<FilterMode>('ALL');
   const [overlayMode, setOverlayMode] = useState<SourceOverlayMode>('FINDINGS');
   const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [customInspectionSpan, setCustomInspectionSpan] = useState<{
     start: number;
     end: number;
@@ -72,6 +81,9 @@ export function SplitEvidenceView({
   } | null>(null);
 
   const sourceContainerRef = useRef<HTMLDivElement | null>(null);
+  const leftPaneRef = useRef<HTMLElement | null>(null);
+  const centrePaneRef = useRef<HTMLElement | null>(null);
+  const rightPaneRef = useRef<HTMLElement | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const selectedRequirement = useMemo(
@@ -261,6 +273,14 @@ export function SplitEvidenceView({
     onSelectRequirement(req.id === selectedRequirementId ? null : req.id);
   };
 
+  const handleCopy = async (content: string, id: string) => {
+    const ok = await copyToClipboardWithFallback(content);
+    if (ok) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
+    }
+  };
+
   const reviewCount = analysis.requirements.filter(
     (r) =>
       r.reviewStatus === 'NEEDS_REVIEW' ||
@@ -269,10 +289,58 @@ export function SplitEvidenceView({
       r.linkedContradictionIds.length > 0
   ).length;
 
+  const unresolvedChecklist = useMemo(
+    () =>
+      analysis.domainChecklist.filter(
+        (item) =>
+          item.status === 'MISSING_DECISION' || item.status === 'PARTIAL_OR_UNCLEAR'
+      ),
+    [analysis.domainChecklist]
+  );
+
+  const missingReqs = useMemo(
+    () => analysis.requirements.filter((r) => r.classification === 'MISSING'),
+    [analysis.requirements]
+  );
+
   return (
     <div className="space-y-5 animate-reveal">
-      {/* Calm Editorial Verification Summary & Filter Strip */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+      {/* Editorial Document Title & Action Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 border-b border-slate-200 pb-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] uppercase tracking-wider text-slate-500">
+            <span className="font-semibold text-teal-800">{analysis.domain}</span>
+            {analysis.contextNote && (
+              <>
+                <span className="text-slate-300">·</span>
+                <span className="normal-case text-slate-600">{analysis.contextNote}</span>
+              </>
+            )}
+          </div>
+          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-slate-950">
+            {analysis.projectLabel}
+          </h1>
+          <p className="text-xs text-slate-600 max-w-3xl leading-relaxed">
+            {analysis.projectSummary}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onJumpToBrief && (
+            <button
+              type="button"
+              onClick={onJumpToBrief}
+              className="inline-flex items-center gap-1.5 rounded bg-[#0a1628] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#132540] cursor-pointer"
+            >
+              Open Project Brief
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Filter & Expandable Analysis Details Strip */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
@@ -303,29 +371,31 @@ export function SplitEvidenceView({
           type="button"
           aria-expanded={detailsOpen}
           onClick={() => setDetailsOpen((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 self-start lg:self-auto text-xs font-medium text-slate-600 hover:text-slate-950 cursor-pointer"
+          className="inline-flex items-center gap-1.5 self-start lg:self-auto text-left text-xs font-medium text-slate-600 hover:text-slate-950 cursor-pointer max-w-full"
         >
-          <span>Analysis details</span>
-          <span className="font-mono-code text-[11px] text-slate-400">
+          <span className="whitespace-nowrap shrink-0">Analysis details</span>
+          <span className="font-mono-code text-[11px] text-slate-400 truncate max-w-[160px] sm:max-w-none">
             · {analysis.modelUsed}
           </span>
           {detailsOpen ? (
-            <ChevronUp className="h-3.5 w-3.5" />
+            <ChevronUp className="h-3.5 w-3.5 shrink-0" />
           ) : (
-            <ChevronDown className="h-3.5 w-3.5" />
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
           )}
         </button>
       </div>
 
-      {/* Expandable Technical Analysis Details (Moved out of Intake!) */}
+      {/* Expandable Technical Analysis Details */}
       {detailsOpen && (
         <section
           aria-label="Technical analysis details"
-          className="rounded-md border border-slate-200 bg-white p-4 text-xs text-slate-700 space-y-3"
+          className="border border-slate-200 bg-white p-4 text-xs text-slate-700 space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
             <div>
-              <span className="font-semibold text-slate-900">Deterministic pre-analysis &amp; model trace</span>
+              <span className="font-semibold text-slate-900">
+                Deterministic pre-analysis &amp; model trace
+              </span>
               <span className="text-slate-500 ml-2">
                 ({analysis.preAnalysis.wordCount} words · {analysis.preAnalysis.characterCount} chars)
               </span>
@@ -430,17 +500,50 @@ export function SplitEvidenceView({
         onJumpToQuestions={onJumpToQuestions}
       />
 
-      {/* Signature Split-Screen Verification Workbench */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 rounded-md border border-slate-200 bg-white overflow-hidden">
-        {/* LEFT: Verbatim Original Client Request (Archival Paper Margin) */}
-        <section className="lg:col-span-5 bg-[#fcfbf8] border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col lg:sticky lg:top-14 lg:max-h-[calc(100vh-5rem)]">
-          <div className="px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+      {/* Responsive Quick-Jump Strip (on stacked mobile/tablet/small laptop layouts) */}
+      <div className="flex xl:hidden flex-wrap items-center gap-2 text-xs text-slate-600 border-b border-slate-200 pb-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Jump to pane:
+        </span>
+        <button
+          type="button"
+          onClick={() => leftPaneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          className="font-medium text-teal-800 hover:underline cursor-pointer"
+        >
+          Source request
+        </button>
+        <span className="text-slate-300">·</span>
+        <button
+          type="button"
+          onClick={() => centrePaneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          className="font-medium text-teal-800 hover:underline cursor-pointer"
+        >
+          Findings ({filteredRequirements.length})
+        </button>
+        <span className="text-slate-300">·</span>
+        <button
+          type="button"
+          onClick={() => rightPaneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          className="font-medium text-teal-800 hover:underline cursor-pointer"
+        >
+          Questions &amp; Decisions ({analysis.questions.length})
+        </button>
+      </div>
+
+      {/* 3-Pane Editorial Evidence Inspection Workbench */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-0 border border-slate-200 bg-white">
+        {/* LEFT PANE: Verbatim Original Client Request */}
+        <section
+          ref={leftPaneRef}
+          className="lg:col-span-5 xl:col-span-4 bg-[#fcfbf8] border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col xl:sticky xl:top-4 xl:max-h-[calc(100vh-3rem)]"
+        >
+          <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700">
                 Original client request
               </h2>
               <p className="text-[11px] text-slate-500">
-                Exact wording · Click a highlight to reveal its finding
+                Preserved verbatim · Select any highlight
               </p>
             </div>
 
@@ -470,7 +573,7 @@ export function SplitEvidenceView({
 
           <div
             ref={sourceContainerRef}
-            className="brief-scroll flex-1 overflow-y-auto px-6 py-5 text-[15px] leading-[1.85] text-slate-900 whitespace-pre-wrap break-words"
+            className="brief-scroll flex-1 overflow-y-auto px-4 sm:px-5 py-5 text-[14.5px] leading-[1.85] text-slate-900 whitespace-pre-wrap break-words"
             aria-label="Original client request with evidence highlights"
           >
             {textSegments.map((seg, idx) => {
@@ -539,33 +642,45 @@ export function SplitEvidenceView({
             })}
           </div>
 
-          <div className="border-t border-slate-200 px-5 py-2.5 text-xs bg-white">
+          {/* Evidence Trace Readout Footer */}
+          <div className="border-t border-slate-200 px-4 sm:px-5 py-3 text-xs bg-white space-y-1.5">
             {selectedRequirement ? (
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex items-center gap-2">
-                  <Eye className="h-3.5 w-3.5 text-teal-700 shrink-0" />
-                  <span className="truncate font-medium text-slate-800">
-                    {selectedRequirement.title}
-                  </span>
-                  <span className="font-mono-code text-[11px] text-slate-500 shrink-0">
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex items-center gap-1.5">
+                    <Eye className="h-3.5 w-3.5 text-teal-700 shrink-0" />
+                    <span className="truncate font-semibold text-slate-900">
+                      {selectedRequirement.title}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomInspectionSpan(null);
+                      onSelectRequirement(null);
+                    }}
+                    className="text-[11px] text-slate-500 hover:text-slate-900 underline cursor-pointer shrink-0"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <EvidenceMethodBadge
+                    method={selectedRequirement.evidence.method}
+                    similarity={selectedRequirement.evidence.similarity}
+                  />
+                  <span className="font-mono-code text-[11px] text-slate-500">
                     {selectedRequirement.evidence.startIndex !== null
-                      ? `[${selectedRequirement.evidence.startIndex}–${selectedRequirement.evidence.endIndex}]`
-                      : '(absent)'}
+                      ? `chars [${selectedRequirement.evidence.startIndex}–${selectedRequirement.evidence.endIndex}]`
+                      : 'not in source text'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomInspectionSpan(null);
-                    onSelectRequirement(null);
-                  }}
-                  className="text-[11px] text-slate-500 hover:text-slate-900 underline cursor-pointer shrink-0"
-                >
-                  Clear
-                </button>
-              </div>
+                <p className="text-[11px] leading-relaxed text-slate-600">
+                  {selectedRequirement.evidence.notes}
+                </p>
+              </>
             ) : (
-              <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600">
+              <div className="flex flex-wrap items-center gap-3.5 text-[11px] text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-teal-600" />
                   Confirmed
@@ -587,14 +702,17 @@ export function SplitEvidenceView({
           </div>
         </section>
 
-        {/* RIGHT: Editorial Requirement Ledger (Clean Dividers, Not Card Grid) */}
-        <section className="lg:col-span-7 bg-white">
-          <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-[#fcfbf8]">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-              Requirement verification ({filteredRequirements.length})
+        {/* CENTRE PANE: Requirement Findings & Evidence Ledger */}
+        <section
+          ref={centrePaneRef}
+          className="lg:col-span-7 xl:col-span-5 bg-white border-b xl:border-b-0 xl:border-r border-slate-200"
+        >
+          <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between bg-[#fcfbf8]">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700">
+              Requirement findings ({filteredRequirements.length})
             </h2>
             <span className="text-[11px] text-slate-500">
-              Click any requirement to highlight its source phrase
+              Select row to inspect source
             </span>
           </div>
 
@@ -617,7 +735,7 @@ export function SplitEvidenceView({
                 const leftBorderClass = isAlert
                   ? 'border-l-rose-600'
                   : req.isExclusion
-                    ? 'border-l-slate-400'
+                    ? 'border-l-slate-500'
                     : req.classification === 'CONFIRMED'
                       ? 'border-l-teal-600'
                       : req.classification === 'UNCLEAR'
@@ -625,9 +743,9 @@ export function SplitEvidenceView({
                         : 'border-l-rose-500';
 
                 const clarificationHint =
+                  questionByReqId.get(req.id) ??
                   req.ambiguityReason ??
                   req.missingDecision ??
-                  questionByReqId.get(req.id) ??
                   null;
 
                 return (
@@ -650,7 +768,7 @@ export function SplitEvidenceView({
                           handleSelectRow(req);
                         }
                       }}
-                      className="px-5 py-4 cursor-pointer space-y-2.5"
+                      className="px-4 sm:px-5 py-4 cursor-pointer space-y-2.5"
                     >
                       {/* Top Metadata Row */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -678,7 +796,7 @@ export function SplitEvidenceView({
                         </span>
                       </div>
 
-                      {/* Title & Explanation */}
+                      {/* Title & Classification Explanation */}
                       <div>
                         <h3 className="text-[15px] font-semibold text-slate-950">{req.title}</h3>
                         <p className="text-[13.5px] leading-relaxed text-slate-600 mt-0.5">
@@ -686,11 +804,11 @@ export function SplitEvidenceView({
                         </p>
                       </div>
 
-                      {/* Evidence Signature Block */}
-                      <div className="rounded border border-slate-200/90 bg-[#fcfbf8] px-3.5 py-2.5 space-y-1.5">
+                      {/* Verified Source Evidence */}
+                      <div className="border-t border-b border-slate-100 bg-[#fcfbf8] px-3 py-2 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                            Source evidence
+                            Evidence verification
                           </span>
                           <EvidenceMethodBadge
                             method={req.evidence.method}
@@ -700,13 +818,13 @@ export function SplitEvidenceView({
 
                         {req.evidence.matchedText ? (
                           <div className="space-y-1">
-                            <blockquote className="font-mono-code text-xs text-slate-900 border-l-2 border-teal-600 pl-2.5 py-0.5">
+                            <blockquote className="font-mono-code text-xs text-slate-900 border-l-2 border-teal-600 pl-2.5 py-0.5 break-words">
                               &ldquo;{req.evidence.matchedText}&rdquo;
                             </blockquote>
                             {req.evidence.proposedQuote &&
                               req.evidence.proposedQuote !== req.evidence.matchedText && (
-                                <p className="text-[11px] text-slate-500">
-                                  AI proposed phrase:{' '}
+                                <p className="text-[11px] text-slate-500 break-words">
+                                  AI proposed:{' '}
                                   <span className="font-mono-code">
                                     &ldquo;{req.evidence.proposedQuote}&rdquo;
                                   </span>
@@ -714,7 +832,7 @@ export function SplitEvidenceView({
                               )}
                           </div>
                         ) : req.evidence.proposedQuote ? (
-                          <p className="text-xs text-rose-800">
+                          <p className="text-xs text-rose-800 break-words">
                             AI proposed phrase not found in original text:{' '}
                             <span className="font-mono-code">
                               &ldquo;{req.evidence.proposedQuote}&rdquo;
@@ -727,12 +845,12 @@ export function SplitEvidenceView({
                         )}
                       </div>
 
-                      {/* Clarification / Guardrail Reason */}
-                      {(clarificationHint && req.classification !== 'CONFIRMED') && (
-                        <p className="text-xs leading-relaxed text-slate-700">
+                      {/* Suggested Clarification / Missing Decision */}
+                      {clarificationHint && req.classification !== 'CONFIRMED' && (
+                        <p className="text-xs leading-relaxed text-slate-700 break-words">
                           <span className="font-semibold text-slate-900">
                             {req.classification === 'MISSING'
-                              ? 'Missing decision: '
+                              ? 'Suggested clarification (missing decision): '
                               : 'Suggested clarification: '}
                           </span>
                           {clarificationHint}
@@ -740,7 +858,7 @@ export function SplitEvidenceView({
                       )}
 
                       {req.classificationOverridden && req.overrideReason && (
-                        <div className="flex items-start gap-2 rounded border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-900">
+                        <div className="flex items-start gap-2 border border-rose-200 bg-rose-50/70 px-3 py-2 text-xs text-rose-900">
                           <ShieldAlert className="h-4 w-4 text-rose-700 shrink-0 mt-0.5" />
                           <span>
                             <strong>
@@ -752,8 +870,8 @@ export function SplitEvidenceView({
                       )}
                     </div>
 
-                    {/* Subtle Human Decision Row */}
-                    <div className="px-5 py-2 border-t border-slate-100 bg-[#fcfbf8]/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    {/* Human Verification Controls */}
+                    <div className="px-4 sm:px-5 py-2 border-t border-slate-100 bg-[#fcfbf8]/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                       <span className="text-slate-500">Human decision:</span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <button
@@ -865,6 +983,184 @@ export function SplitEvidenceView({
             </div>
           )}
         </section>
+
+        {/* RIGHT PANE: Clarification Questions, Unresolved Decisions & Project Context */}
+        <aside
+          ref={rightPaneRef}
+          aria-label="Clarification questions and project context"
+          className="lg:col-span-12 xl:col-span-3 bg-[#fcfbf8] divide-y divide-slate-200"
+        >
+          {/* 1. Prioritised Clarification Questions */}
+          <section className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700">
+                Clarification questions ({analysis.questions.length})
+              </h2>
+              <button
+                type="button"
+                onClick={onJumpToQuestions}
+                className="text-xs font-medium text-teal-800 hover:underline cursor-pointer"
+              >
+                Edit / Export →
+              </button>
+            </div>
+
+            {analysis.questions.length === 0 ? (
+              <p className="text-xs text-slate-500">No open clarification questions generated.</p>
+            ) : (
+              <div className="divide-y divide-slate-200/80 border-t border-slate-200/80">
+                {analysis.questions.slice(0, 5).map((q) => (
+                  <div key={q.id} className="py-3 first:pt-2.5 last:pb-0 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <PriorityBadge priority={q.priority} />
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(q.question, `rail-${q.id}`)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                      >
+                        {copiedId === `rail-${q.id}` ? (
+                          <Check className="h-3 w-3 text-teal-700" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                        {copiedId === `rail-${q.id}` ? 'Copied' : 'Copy'}
+                      </button>
+                    </div>
+
+                    <p className="text-xs font-medium leading-relaxed text-slate-900 break-words">
+                      {q.question}
+                    </p>
+
+                    <p className="text-[11px] leading-snug text-slate-500 break-words">
+                      <span className="font-semibold text-slate-700">Why: </span>
+                      {q.whyItMatters}
+                    </p>
+
+                    {q.relatedRequirementId ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectRequirement(q.relatedRequirementId)}
+                        className="text-left text-[11px] font-medium text-teal-800 hover:underline cursor-pointer break-words max-w-full"
+                      >
+                        Decision: {q.relatedRequirementTitle}
+                      </button>
+                    ) : (
+                      <span className="block text-[11px] text-slate-500 break-words">
+                        Decision: {q.relatedRequirementTitle}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {analysis.questions.length > 5 && (
+              <button
+                type="button"
+                onClick={onJumpToQuestions}
+                className="text-xs font-medium text-teal-800 hover:underline cursor-pointer pt-1"
+              >
+                View all {analysis.questions.length} questions →
+              </button>
+            )}
+          </section>
+
+          {/* 2. Important Unresolved Decisions (Missing + Domain Checklist Gaps) */}
+          <section className="p-4 sm:p-5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700">
+                Unresolved decisions ({missingReqs.length + unresolvedChecklist.length})
+              </h2>
+              {onJumpToChecklist && (
+                <button
+                  type="button"
+                  onClick={onJumpToChecklist}
+                  className="text-xs font-medium text-teal-800 hover:underline cursor-pointer"
+                >
+                  Checklist →
+                </button>
+              )}
+            </div>
+
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              Recommended clarification areas absent from the request — never treated as agreed scope.
+            </p>
+
+            <ul className="space-y-2 text-xs">
+              {missingReqs.slice(0, 3).map((req) => (
+                <li key={req.id} className="border-l-2 border-rose-500 pl-2.5 py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => onSelectRequirement(req.id)}
+                    className="text-left font-medium text-slate-900 hover:text-teal-800 cursor-pointer break-words"
+                  >
+                    {req.title}
+                  </button>
+                  <span className="block text-[11px] text-slate-500">
+                    {req.missingDecision || req.category}
+                  </span>
+                </li>
+              ))}
+
+              {unresolvedChecklist.slice(0, 4).map((item) => (
+                <li key={item.id} className="border-l-2 border-amber-500 pl-2.5 py-0.5">
+                  <span className="font-medium text-slate-800 block break-words">
+                    {item.area}
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    {item.domain} check ·{' '}
+                    {item.status === 'MISSING_DECISION' ? 'Missing' : 'Partial / Unclear'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {/* 3. Project Context Metadata */}
+          <section className="p-4 sm:p-5 space-y-2.5">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-700">
+              Project context
+            </h2>
+            <dl className="space-y-1.5 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-500">Domain</dt>
+                <dd className="font-medium text-slate-900 text-right">{analysis.domain}</dd>
+              </div>
+              {analysis.contextNote && (
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Context</dt>
+                  <dd className="font-medium text-slate-900 text-right break-words">
+                    {analysis.contextNote}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-500">Confirmed</dt>
+                <dd className="font-mono-code font-medium text-teal-800">
+                  {analysis.metrics.confirmedCount}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-500">Exclusions</dt>
+                <dd className="font-mono-code font-medium text-slate-800">
+                  {analysis.metrics.exclusionCount}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-slate-500">Unclear / Missing</dt>
+                <dd className="font-mono-code font-medium text-amber-800">
+                  {analysis.metrics.unclearCount} / {analysis.metrics.missingCount}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2 pt-1 border-t border-slate-200/70">
+                <dt className="text-slate-500">Engine model</dt>
+                <dd className="font-mono-code text-[11px] text-slate-700 text-right">
+                  {analysis.modelUsed}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </aside>
       </div>
     </div>
   );

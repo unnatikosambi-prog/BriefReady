@@ -253,6 +253,8 @@ export type BriefSectionKey =
   | 'deadlineAndMilestones'
   | 'responsibilities'
   | 'acceptanceCriteria'
+  | 'unclearRequirements'
+  | 'missingDecisions'
   | 'pendingDecisions';
 
 export interface BriefFactItem {
@@ -276,6 +278,7 @@ export interface BriefSection {
 export interface ProjectBrief {
   projectLabel: string;
   domain: ProjectDomain;
+  contextNote?: string;
   generatedAt: string;
   modelUsed: string;
   sections: BriefSection[];
@@ -286,6 +289,7 @@ export interface AnalysisResponse {
   analyzedAt: string;
   projectLabel: string;
   domain: ProjectDomain;
+  contextNote?: string;
   originalRequest: string;
   projectSummary: string;
   modelUsed: string;

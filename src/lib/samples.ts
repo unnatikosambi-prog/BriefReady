@@ -5,6 +5,7 @@ export interface SampleRequestPreset {
   label: string;
   projectLabel: string;
   domain: ProjectDomain;
+  contextNote: string;
   tag: string;
   summary: string;
   requestText: string;
@@ -16,6 +17,7 @@ export const SAMPLE_REQUESTS: SampleRequestPreset[] = [
     label: 'Vague Bakery Website',
     projectLabel: 'Artisan Bakery Site',
     domain: 'Website',
+    contextNote: 'Initial client email',
     tag: 'Vague + Negation',
     summary: 'Contains vague adjectives ("modern", "simple", "attractive", "ASAP") alongside an explicit payment exclusion.',
     requestText:
@@ -26,6 +28,7 @@ export const SAMPLE_REQUESTS: SampleRequestPreset[] = [
     label: 'Contradictory Scope',
     projectLabel: 'Boutique Storefront',
     domain: 'Web Application',
+    contextNote: 'Follow-up chat thread',
     tag: 'Contradictions',
     summary: 'Tests conflicting payment instructions, conflicting page counts, and conditional future login.',
     requestText:
@@ -36,6 +39,7 @@ export const SAMPLE_REQUESTS: SampleRequestPreset[] = [
     label: 'Hinglish WhatsApp Brief',
     projectLabel: 'Kirana Delivery App',
     domain: 'Mobile Application',
+    contextNote: 'WhatsApp message',
     tag: 'Hinglish + Future',
     summary: 'Realistic Hindi-English mixed client message with deferred login, low budget tension, and urgent timeline.',
     requestText:
@@ -46,6 +50,7 @@ export const SAMPLE_REQUESTS: SampleRequestPreset[] = [
     label: 'Well-Specified Redesign',
     projectLabel: 'FinOps Marketing Site',
     domain: 'Website',
+    contextNote: 'Discovery brief doc',
     tag: 'Mostly Confirmed',
     summary: 'Includes concrete deliverables, page list, content owner, target date, and measurable speed target.',
     requestText:
@@ -56,6 +61,7 @@ export const SAMPLE_REQUESTS: SampleRequestPreset[] = [
     label: 'UI/UX Minimal Request',
     projectLabel: 'Health Habit Prototype',
     domain: 'UI/UX',
+    contextNote: 'Inbound DM',
     tag: 'Missing Specs',
     summary: 'Tests UI/UX domain checklist surfacing missing fidelity, design system, and handoff decisions.',
     requestText:

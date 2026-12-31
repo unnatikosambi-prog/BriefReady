@@ -106,6 +106,7 @@ export async function POST(request: Request) {
     const analysis = await analyzeClientRequest({
       projectLabel: parsed.data.projectLabel,
       domain: parsed.data.domain,
+      contextNote: parsed.data.contextNote,
       requestText: parsed.data.requestText,
     });
     return NextResponse.json(analysis, { status: 200 });

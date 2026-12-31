@@ -30,12 +30,21 @@ export type AIExtractorFn = (args: {
 export function assembleVerifiedAnalysis(args: {
   projectLabel: string;
   domain: ProjectDomain;
+  contextNote?: string;
   originalRequest: string;
   preAnalysis: PreAnalysisResult;
   extraction: AIExtractionPayload;
   modelUsed: string;
 }): AnalysisResponse {
-  const { projectLabel, domain, originalRequest, preAnalysis, extraction, modelUsed } = args;
+  const {
+    projectLabel,
+    domain,
+    contextNote,
+    originalRequest,
+    preAnalysis,
+    extraction,
+    modelUsed,
+  } = args;
 
   const requirements = extraction.requirements.map((candidate, index) =>
     verifyAndClassifyCandidate(
@@ -64,10 +73,12 @@ export function assembleVerifiedAnalysis(args: {
   const brief = buildProjectBrief({
     projectLabel,
     domain,
+    contextNote,
     projectSummary: extraction.projectSummary,
     modelUsed,
     requirements,
     contradictionsAndTensions,
+    questions,
   });
 
   const confirmedCount = requirements.filter(
@@ -91,6 +102,7 @@ export function assembleVerifiedAnalysis(args: {
     analyzedAt: new Date().toISOString(),
     projectLabel: projectLabel || `Untitled ${domain} Brief`,
     domain,
+    contextNote: contextNote?.trim() || undefined,
     originalRequest,
     projectSummary: extraction.projectSummary,
     modelUsed,
@@ -118,6 +130,7 @@ export async function analyzeClientRequest(
   input: {
     projectLabel: string;
     domain: ProjectDomain;
+    contextNote?: string;
     requestText: string;
   },
   extractor: AIExtractorFn = extractRequirementsWithGemini
@@ -133,6 +146,7 @@ export async function analyzeClientRequest(
   return assembleVerifiedAnalysis({
     projectLabel: input.projectLabel,
     domain: input.domain,
+    contextNote: input.contextNote,
     originalRequest: input.requestText,
     preAnalysis,
     extraction: payload,

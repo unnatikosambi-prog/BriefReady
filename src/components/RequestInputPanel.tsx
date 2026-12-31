@@ -1,7 +1,14 @@
 'use client';
 
-import React from 'react';
-import { AlertTriangle, ArrowRight, Loader2 } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+} from 'lucide-react';
 import { SAMPLE_REQUESTS, type SampleRequestPreset } from '@/lib/samples';
 import { PROJECT_DOMAINS, type ProjectDomain } from '@/lib/types';
 
@@ -16,9 +23,14 @@ interface RequestInputPanelProps {
   onProjectLabelChange: (value: string) => void;
   domain: ProjectDomain;
   onDomainChange: (domain: ProjectDomain) => void;
+  contextNote: string;
+  onContextNoteChange: (value: string) => void;
   requestText: string;
   onRequestTextChange: (value: string) => void;
+  onClearEditor: () => void;
+  onSelectExample: (preset: SampleRequestPreset) => void;
   onAnalyze: () => void;
+  onOpenSetup: () => void;
   isAnalyzing: boolean;
   error: AnalysisErrorState | null;
 }
@@ -28,16 +40,22 @@ export function RequestInputPanel({
   onProjectLabelChange,
   domain,
   onDomainChange,
+  contextNote,
+  onContextNoteChange,
   requestText,
   onRequestTextChange,
+  onClearEditor,
+  onSelectExample,
   onAnalyze,
+  onOpenSetup,
   isAnalyzing,
   error,
 }: RequestInputPanelProps) {
-  const applySample = (preset: SampleRequestPreset) => {
-    onProjectLabelChange(preset.projectLabel);
-    onDomainChange(preset.domain);
-    onRequestTextChange(preset.requestText);
+  const [examplesOpen, setExamplesOpen] = useState(false);
+
+  const handleLoadExample = (preset: SampleRequestPreset) => {
+    onSelectExample(preset);
+    setExamplesOpen(false);
   };
 
   const trimmedLength = requestText.trim().length;
@@ -45,247 +63,257 @@ export function RequestInputPanel({
   const canAnalyze = trimmedLength >= 5 && !isAnalyzing;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Workspace Header */}
-      <div className="border-b border-[#e5e1d8] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+    <div className="mx-auto max-w-4xl space-y-6">
+      {/* Document-Analysis Header */}
+      <header className="border-b border-[#e5e1d8] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <span className="font-mono-code text-[11px] uppercase tracking-[0.14em] text-teal-800 font-medium">
-            Step 01 · Request Intake
-          </span>
-          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-slate-950 mt-1">
-            Clarify a client project request
+          <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-slate-950">
+            New requirement clarification
           </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Paste the client&apos;s unmodified email, chat, or brief below. Every extracted finding
+            is verified against exact wording.
+          </p>
         </div>
-        <p className="text-xs sm:text-sm text-slate-600 max-w-md">
-          Paste the exact email or message received. BriefReady preserves original wording and
-          separates verified facts from gaps.
-        </p>
-      </div>
 
-      {/* Balanced Two-Column Writing & Context Studio */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Request Editor & Context (7 cols) */}
-        <section className="lg:col-span-7 rounded-md border border-[#d9d4c9] bg-white overflow-hidden">
-          {/* Project Context Header */}
-          <div className="border-b border-[#e5e1d8] bg-[#fcfbf8] px-5 py-4 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-              <div>
-                <label
-                  htmlFor="project-label-input"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
-                >
-                  Project name <span className="font-normal lowercase text-slate-400">(optional)</span>
-                </label>
-                <input
-                  id="project-label-input"
-                  type="text"
-                  maxLength={120}
-                  value={projectLabel}
-                  onChange={(e) => onProjectLabelChange(e.target.value)}
-                  placeholder="e.g., Artisan Bakery Website"
-                  className="w-full rounded border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none"
-                />
-              </div>
-
-              <div className="text-right hidden sm:block">
-                <span className="font-mono-code text-[11px] text-slate-500">
-                  {wordCount} words · {requestText.length}/20000 chars
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
-                Project domain
-              </span>
-              <div
-                className="flex flex-wrap gap-1.5"
-                role="radiogroup"
-                aria-label="Project domain"
-              >
-                {PROJECT_DOMAINS.map((d) => {
-                  const selected = domain === d;
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => onDomainChange(d)}
-                      className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                        selected
-                          ? 'border-[#0a1628] bg-[#0a1628] text-white'
-                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      {d}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Request Editor */}
-          <div className="p-5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="client-request-textarea"
-                className="text-xs font-semibold uppercase tracking-wider text-slate-600"
-              >
-                Original client request
-              </label>
-              {requestText.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onProjectLabelChange('');
-                    onRequestTextChange('');
-                  }}
-                  className="text-xs font-medium text-slate-500 hover:text-slate-950 underline underline-offset-2 cursor-pointer"
-                >
-                  Clear editor
-                </button>
-              )}
-            </div>
-
-            <textarea
-              id="client-request-textarea"
-              rows={7}
-              value={requestText}
-              onChange={(e) => onRequestTextChange(e.target.value)}
-              placeholder="Paste the client's informal message, email, or WhatsApp note verbatim..."
-              className="w-full rounded border border-slate-200 bg-[#fcfbf8] px-4 py-3 text-[15px] leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:bg-white focus:outline-none"
-            />
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <p className="text-slate-500">
-                Original text stays unmodified. Omit confidential keys or personal identifiers.
-              </p>
-              {trimmedLength > 0 && trimmedLength < 5 && (
-                <p className="font-medium text-amber-700">
-                  Enter at least 5 characters to analyse.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Honest Error Alert */}
-          {error && (
-            <div
-              role="alert"
-              className="mx-5 mb-4 rounded border border-rose-300 bg-rose-50 px-4 py-3 text-xs text-rose-900 space-y-1"
-            >
-              <div className="flex items-center gap-2 font-semibold">
-                <AlertTriangle className="h-4 w-4 text-rose-700 shrink-0" />
-                <span>Analysis failed ({error.code})</span>
-              </div>
-              <p className="leading-relaxed text-rose-800">{error.message}</p>
-              {error.modelAttempted && (
-                <p className="font-mono-code text-[11px] text-rose-700">
-                  Configured model: {error.modelAttempted}
-                </p>
-              )}
-            </div>
+        <button
+          type="button"
+          aria-expanded={examplesOpen}
+          onClick={() => setExamplesOpen((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded border border-[#d9d4c9] bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-[#f5f2eb] transition-colors cursor-pointer shrink-0"
+        >
+          <BookOpen className="h-3.5 w-3.5 text-teal-800" />
+          <span>Example requests</span>
+          {examplesOpen ? (
+            <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
           )}
+        </button>
+      </header>
 
-          {/* Prominent Analysis Action */}
-          <div className="border-t border-[#e5e1d8] bg-[#fcfbf8] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-500">
-              AI candidates are independently verified against verbatim quotes.
+      {/* Expandable Compact Example Library (Updates Project Name, Domain, Context & Text atomically) */}
+      {examplesOpen && (
+        <section
+          aria-label="Example client request library"
+          className="border border-[#d9d4c9] bg-white rounded-sm divide-y divide-[#e5e1d8] animate-reveal"
+        >
+          <div className="px-4 py-2 bg-[#f5f2eb] flex items-center justify-between text-[11px]">
+            <span className="font-semibold uppercase tracking-wider text-slate-600">
+              Select a sample request (replaces project name, domain, and editor text)
             </span>
-
             <button
               type="button"
-              disabled={!canAnalyze}
-              onClick={onAnalyze}
-              className="inline-flex items-center gap-2 rounded bg-[#0f766e] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0d655e] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              onClick={() => setExamplesOpen(false)}
+              className="text-slate-500 hover:text-slate-900 cursor-pointer"
             >
-              {isAnalyzing ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Analysing request...
-                </>
-              ) : (
-                <>
-                  Analyse request
-                  <ArrowRight className="h-4 w-4" />
-                </>
-              )}
+              Close
             </button>
           </div>
+          {SAMPLE_REQUESTS.map((sample) => {
+            const isLoaded = requestText === sample.requestText;
+            return (
+              <button
+                key={sample.id}
+                type="button"
+                onClick={() => handleLoadExample(sample)}
+                className={`w-full px-4 py-2.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors cursor-pointer ${
+                  isLoaded ? 'bg-teal-50/50 border-l-[3px] border-l-teal-700' : 'hover:bg-[#fcfbf8]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-semibold text-slate-950">{sample.label}</span>
+                    <span className="text-slate-300">·</span>
+                    <span className="text-teal-800 font-medium">{sample.tag}</span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-0.5">{sample.summary}</p>
+                </div>
+                <span className="shrink-0 text-[11px] font-mono-code text-slate-500">
+                  {sample.domain}
+                </span>
+              </button>
+            );
+          })}
         </section>
+      )}
 
-        {/* Right: Compact Example Request Selector & Verification Guide (5 cols) */}
-        <aside className="lg:col-span-5 space-y-4">
-          <div className="rounded-md border border-[#d9d4c9] bg-[#f5f2eb] overflow-hidden">
-            <div className="border-b border-[#e5e1d8] px-4 py-3 flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">
-                Example client requests
-              </h2>
-              <span className="text-[11px] text-slate-500">Click to load</span>
-            </div>
-
-            <div className="divide-y divide-[#e5e1d8] bg-white">
-              {SAMPLE_REQUESTS.map((sample) => {
-                const isLoaded = requestText === sample.requestText;
-                return (
-                  <button
-                    key={sample.id}
-                    type="button"
-                    onClick={() => applySample(sample)}
-                    className={`w-full px-4 py-3 text-left transition-colors cursor-pointer flex items-start justify-between gap-3 ${
-                      isLoaded ? 'bg-teal-50/50 border-l-[3px] border-l-teal-700' : 'hover:bg-[#fcfbf8]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-semibold text-slate-900">{sample.label}</span>
-                        <span className="text-[11px] text-slate-400">·</span>
-                        <span className="text-[11px] font-medium text-teal-800">{sample.tag}</span>
-                      </div>
-                      <p className="text-[11.5px] leading-snug text-slate-600 mt-0.5 line-clamp-2">
-                        {sample.summary}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-[11px] font-medium text-slate-500 pt-0.5">
-                      {sample.domain}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+      {/* A. Project Identity (Open Editorial Hierarchy — No Generic Cards) */}
+      <section aria-label="Project identity" className="space-y-4 pb-2 border-b border-[#e5e1d8]">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+          <div className="md:col-span-6">
+            <label
+              htmlFor="project-label-input"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+            >
+              Project name <span className="font-normal lowercase text-slate-400">(optional)</span>
+            </label>
+            <input
+              id="project-label-input"
+              type="text"
+              maxLength={120}
+              value={projectLabel}
+              onChange={(e) => onProjectLabelChange(e.target.value)}
+              placeholder="e.g., Artisan Bakery Website"
+              className="w-full border-b border-slate-300 bg-transparent px-0 py-1.5 text-sm font-medium text-slate-950 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none"
+            />
           </div>
 
-          <div className="rounded-md border border-[#e5e1d8] bg-white px-4 py-3.5 space-y-2 text-xs">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              How BriefReady classifies findings
-            </h3>
-            <ul className="space-y-1.5 text-slate-600">
-              <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-teal-600 shrink-0" />
-                <span>
-                  <strong className="text-slate-900">Confirmed:</strong> Explicitly stated and
-                  verified verbatim, normalised, typo-tolerantly, or via Hinglish matching.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-500 shrink-0" />
-                <span>
-                  <strong className="text-slate-900">Unclear:</strong> Vague, conditional, or
-                  deferred phrases flagged for client clarification.
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-rose-600 shrink-0" />
-                <span>
-                  <strong className="text-slate-900">Missing &amp; Exclusions:</strong> Absent
-                  domain decisions and explicit &ldquo;skip / do not include&rdquo; clauses.
-                </span>
-              </li>
-            </ul>
+          <div className="md:col-span-6">
+            <label
+              htmlFor="project-context-input"
+              className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
+            >
+              Context / source channel{' '}
+              <span className="font-normal lowercase text-slate-400">(optional)</span>
+            </label>
+            <input
+              id="project-context-input"
+              type="text"
+              maxLength={120}
+              value={contextNote}
+              onChange={(e) => onContextNoteChange(e.target.value)}
+              placeholder="e.g., WhatsApp message, initial inquiry email"
+              className="w-full border-b border-slate-300 bg-transparent px-0 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none"
+            />
           </div>
-        </aside>
+        </div>
+
+        <div className="pb-3">
+          <span className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+            Project domain
+          </span>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Project domain">
+            {PROJECT_DOMAINS.map((d) => {
+              const selected = domain === d;
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => onDomainChange(d)}
+                  className={`rounded-sm border px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                    selected
+                      ? 'border-[#0a1628] bg-[#0a1628] text-white'
+                      : 'border-[#d9d4c9] bg-white text-slate-700 hover:bg-[#f5f2eb]'
+                  }`}
+                >
+                  {d}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* B. Original Client Request Editor (Primary Focus) */}
+      <section aria-label="Original client request editor" className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="client-request-textarea"
+            className="text-xs font-semibold uppercase tracking-wider text-slate-700"
+          >
+            Original client request
+          </label>
+
+          <div className="flex items-center gap-4 text-xs text-slate-500">
+            <span className="font-mono-code text-[11px]">
+              {wordCount} words · {requestText.length}/20000 chars
+            </span>
+            {(requestText.length > 0 || projectLabel.length > 0 || contextNote.length > 0) && (
+              <button
+                type="button"
+                onClick={onClearEditor}
+                className="text-xs font-medium text-slate-600 hover:text-slate-950 underline underline-offset-2 cursor-pointer"
+              >
+                Clear editor
+              </button>
+            )}
+          </div>
+        </div>
+
+        <textarea
+          id="client-request-textarea"
+          rows={9}
+          value={requestText}
+          onChange={(e) => onRequestTextChange(e.target.value)}
+          placeholder="Paste the client's raw message, email, or requirements verbatim..."
+          className="w-full rounded-sm border border-[#d9d4c9] border-l-[3px] border-l-[#0a1628] bg-white px-5 py-4 text-[15px] leading-[1.75] text-slate-950 placeholder:text-slate-400 focus:border-teal-700 focus:border-l-teal-700 focus:outline-none"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <p className="text-slate-500">
+            Preserved verbatim for evidence linking. Omit sensitive passwords or private tokens.
+          </p>
+          {trimmedLength > 0 && trimmedLength < 5 && (
+            <p className="font-medium text-amber-800">Enter at least 5 characters to analyse.</p>
+          )}
+        </div>
+      </section>
+
+      {/* Honest Error State (Including actionable Setup link on MISSING_API_KEY) */}
+      {error && (
+        <div
+          role="alert"
+          className="border-l-[3px] border-l-rose-600 border border-rose-200 bg-rose-50/80 px-4 py-3.5 text-xs text-rose-950 space-y-1.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="h-4 w-4 text-rose-700 shrink-0" />
+              <span>Analysis failed ({error.code})</span>
+            </div>
+            {error.code === 'MISSING_API_KEY' && (
+              <button
+                type="button"
+                onClick={onOpenSetup}
+                className="font-semibold text-rose-900 underline underline-offset-2 hover:text-rose-700 cursor-pointer"
+              >
+                Open API setup guide →
+              </button>
+            )}
+          </div>
+          <p className="leading-relaxed text-rose-900">{error.message}</p>
+          {error.modelAttempted && (
+            <p className="font-mono-code text-[11px] text-rose-800">
+              Configured model: {error.modelAttempted}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* C. Prominent Analysis Action */}
+      <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e1d8]">
+        <div className="text-xs text-slate-600">
+          {isAnalyzing ? (
+            <span className="text-teal-900 font-medium">
+              Running deterministic pre-scan, Gemini extraction, and quote verification...
+            </span>
+          ) : (
+            <span>
+              Unsupported claims are flagged for human review, never promoted to confirmed scope.
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={!canAnalyze}
+          onClick={onAnalyze}
+          className="inline-flex items-center gap-2 rounded-sm bg-[#0f766e] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#0d655e] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
+        >
+          {isAnalyzing ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Analysing Request...
+            </>
+          ) : (
+            <>
+              Analyse Request
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </button>
       </div>
     </div>
   );

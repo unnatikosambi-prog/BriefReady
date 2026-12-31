@@ -107,7 +107,9 @@ export function BriefEditorPanel({
         {/* Document Masthead */}
         <header className="border-b border-slate-200 pb-6 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-slate-500">
-            <span className="font-semibold text-teal-800">Project Brief Draft</span>
+            <span className="font-semibold text-teal-800">
+              Project Brief Draft{brief.contextNote ? ` · ${brief.contextNote}` : ''}
+            </span>
             <span className="font-mono-code">
               {brief.domain} · {brief.modelUsed}
             </span>
@@ -126,11 +128,11 @@ export function BriefEditorPanel({
             {new Date(brief.generatedAt).toLocaleDateString('en-US', {
               dateStyle: 'medium',
             })}{' '}
-            · Client-stated entries reflect verified source wording only.
+            · Client-stated entries reflect verified source wording only. Missing decisions are never converted into confirmed scope.
           </p>
         </header>
 
-        {/* 10 Clean Editorial Sections */}
+        {/* Editorial Brief Sections */}
         <div className="divide-y divide-slate-200">
           {brief.sections.map((section) => {
             const hasFacts = section.clientStatedFacts.length > 0;

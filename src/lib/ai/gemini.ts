@@ -1,9 +1,9 @@
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import { AIExtractionPayloadSchema, type AIExtractionPayload } from '../schemas';
 import type { PreAnalysisResult, ProjectDomain } from '../types';
 import { buildExtractionPrompt, SYSTEM_INSTRUCTION } from './prompt';
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_TIMEOUT_MS = 25_000;
 
 function sanitizeUpstreamMessage(raw: string): string {
@@ -43,20 +43,18 @@ export function getConfiguredGeminiModel(): string {
   return process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
 }
 
-const GEMINI_RESPONSE_JSON_SCHEMA = {
-  type: 'object',
+const GEMINI_RESPONSE_SCHEMA: Schema = {
+  type: Type.OBJECT,
   required: ['projectSummary', 'requirements', 'contradictionsAndTensions'],
   properties: {
     projectSummary: {
-      type: 'string',
+      type: Type.STRING,
       description: 'One concise factual sentence summarizing only what the client stated.',
     },
     requirements: {
-      type: 'array',
-      minItems: 1,
-      maxItems: 25,
+      type: Type.ARRAY,
       items: {
-        type: 'object',
+        type: Type.OBJECT,
         required: [
           'id',
           'title',
@@ -73,10 +71,10 @@ const GEMINI_RESPONSE_JSON_SCHEMA = {
           'clarificationQuestion',
         ],
         properties: {
-          id: { type: 'string' },
-          title: { type: 'string' },
+          id: { type: Type.STRING },
+          title: { type: Type.STRING },
           category: {
-            type: 'string',
+            type: Type.STRING,
             enum: [
               'Deliverables',
               'Functionality',
@@ -89,53 +87,43 @@ const GEMINI_RESPONSE_JSON_SCHEMA = {
               'Acceptance criteria',
             ],
           },
-          sourceQuote: {
-            anyOf: [{ type: 'string' }, { type: 'null' }],
-          },
+          sourceQuote: { type: Type.STRING, nullable: true },
           classification: {
-            type: 'string',
+            type: Type.STRING,
             enum: ['CONFIRMED', 'UNCLEAR', 'MISSING'],
           },
-          isExclusion: { type: 'boolean' },
+          isExclusion: { type: Type.BOOLEAN },
           temporalScope: {
-            type: 'string',
+            type: Type.STRING,
             enum: ['IMMEDIATE', 'FUTURE', 'CONDITIONAL', 'EXCLUDED', 'UNSPECIFIED'],
           },
-          explanation: { type: 'string' },
-          ambiguityReason: {
-            anyOf: [{ type: 'string' }, { type: 'null' }],
-          },
-          missingDecision: {
-            anyOf: [{ type: 'string' }, { type: 'null' }],
-          },
+          explanation: { type: Type.STRING },
+          ambiguityReason: { type: Type.STRING, nullable: true },
+          missingDecision: { type: Type.STRING, nullable: true },
           priority: {
-            type: 'string',
+            type: Type.STRING,
             enum: ['HIGH', 'MEDIUM', 'LOW'],
           },
           confidenceIndicator: {
-            type: 'string',
+            type: Type.STRING,
             enum: ['HIGH', 'MEDIUM', 'LOW'],
           },
           clarificationQuestion: {
-            anyOf: [
-              {
-                type: 'object',
-                required: ['question', 'whyItMatters'],
-                properties: {
-                  question: { type: 'string' },
-                  whyItMatters: { type: 'string' },
-                },
-              },
-              { type: 'null' },
-            ],
+            type: Type.OBJECT,
+            nullable: true,
+            required: ['question', 'whyItMatters'],
+            properties: {
+              question: { type: Type.STRING },
+              whyItMatters: { type: Type.STRING },
+            },
           },
         },
       },
     },
     contradictionsAndTensions: {
-      type: 'array',
+      type: Type.ARRAY,
       items: {
-        type: 'object',
+        type: Type.OBJECT,
         required: [
           'id',
           'kind',
@@ -149,21 +137,21 @@ const GEMINI_RESPONSE_JSON_SCHEMA = {
           'clarificationQuestion',
         ],
         properties: {
-          id: { type: 'string' },
-          kind: { type: 'string', enum: ['CONTRADICTION', 'SCOPE_TENSION'] },
-          severity: { type: 'string', enum: ['HIGH', 'MEDIUM'] },
-          title: { type: 'string' },
-          explanation: { type: 'string' },
-          quoteA: { type: 'string' },
-          labelA: { type: 'string' },
-          quoteB: { type: 'string' },
-          labelB: { type: 'string' },
-          clarificationQuestion: { type: 'string' },
+          id: { type: Type.STRING },
+          kind: { type: Type.STRING, enum: ['CONTRADICTION', 'SCOPE_TENSION'] },
+          severity: { type: Type.STRING, enum: ['HIGH', 'MEDIUM'] },
+          title: { type: Type.STRING },
+          explanation: { type: Type.STRING },
+          quoteA: { type: Type.STRING },
+          labelA: { type: Type.STRING },
+          quoteB: { type: Type.STRING },
+          labelB: { type: Type.STRING },
+          clarificationQuestion: { type: Type.STRING },
         },
       },
     },
   },
-} as const;
+};
 
 export function parseAndValidateAIResponse(
   rawText: string,
@@ -239,25 +227,42 @@ export async function extractRequirementsWithGemini(args: {
   const ai = new GoogleGenAI({ apiKey });
   const prompt = buildExtractionPrompt(args);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+  const attemptModel = async (targetModel: string): Promise<GeminiExtractionResult> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
+
+    try {
+      const response = await ai.models.generateContent({
+        model: targetModel,
+        contents: prompt,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          temperature: 0.1,
+          responseMimeType: 'application/json',
+          responseSchema: GEMINI_RESPONSE_SCHEMA,
+          abortSignal: controller.signal,
+        },
+      });
+
+      const rawText = response.text ?? '';
+      const payload = parseAndValidateAIResponse(rawText, targetModel);
+      return { payload, modelUsed: targetModel };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   try {
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-        responseJsonSchema: GEMINI_RESPONSE_JSON_SCHEMA,
-        abortSignal: controller.signal,
-      },
-    });
-
-    const rawText = response.text ?? '';
-    const payload = parseAndValidateAIResponse(rawText, model);
-    return { payload, modelUsed: model };
+    try {
+      return await attemptModel(model);
+    } catch (firstErr: unknown) {
+      const msg = firstErr instanceof Error ? firstErr.message.toLowerCase() : String(firstErr).toLowerCase();
+      // If configured model is deprecated/unavailable (404), retry once with DEFAULT_GEMINI_MODEL
+      if (model !== DEFAULT_GEMINI_MODEL && (msg.includes('404') || msg.includes('not_found') || msg.includes('no longer available'))) {
+        return await attemptModel(DEFAULT_GEMINI_MODEL);
+      }
+      throw firstErr;
+    }
   } catch (err: unknown) {
     if (err instanceof GeminiExtractionError) {
       throw err;
@@ -303,7 +308,5 @@ export async function extractRequirementsWithGemini(args: {
       502,
       model
     );
-  } finally {
-    clearTimeout(timer);
   }
 }

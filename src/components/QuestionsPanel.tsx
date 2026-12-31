@@ -197,25 +197,30 @@ export function QuestionsPanel({
                       className="w-full rounded border border-slate-200 bg-[#fcfbf8] px-3 py-2 text-sm font-medium text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
                     />
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <div className="space-y-1 text-xs text-slate-600">
                       <p>
-                        <span className="font-semibold text-slate-800">Why clarify: </span>
-                        {q.whyItMatters}
+                        <span className="font-semibold text-slate-800">
+                          Decision needing clarification:{' '}
+                        </span>
+                        {q.relatedRequirementId ? (
+                          <button
+                            type="button"
+                            onClick={() => onInspectRequirement(q.relatedRequirementId!)}
+                            className="text-left font-medium text-teal-800 hover:underline cursor-pointer break-words max-w-full"
+                          >
+                            {q.relatedRequirementTitle} →
+                          </button>
+                        ) : (
+                          <span className="text-slate-800 break-words max-w-full">
+                            {q.relatedRequirementTitle}
+                          </span>
+                        )}
                       </p>
 
-                      {q.relatedRequirementId ? (
-                        <button
-                          type="button"
-                          onClick={() => onInspectRequirement(q.relatedRequirementId!)}
-                          className="text-left text-xs font-medium text-teal-800 hover:underline cursor-pointer break-words max-w-full"
-                        >
-                          Relates to: {q.relatedRequirementTitle} →
-                        </button>
-                      ) : (
-                        <span className="text-xs text-slate-500 break-words max-w-full">
-                          Relates to: {q.relatedRequirementTitle}
-                        </span>
-                      )}
+                      <p>
+                        <span className="font-semibold text-slate-800">Why it matters: </span>
+                        {q.whyItMatters}
+                      </p>
                     </div>
                   </div>
                 </div>

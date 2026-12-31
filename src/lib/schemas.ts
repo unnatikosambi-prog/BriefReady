@@ -15,6 +15,12 @@ export const AnalyzeRequestSchema = z.object({
     .optional()
     .default(''),
   domain: z.enum(PROJECT_DOMAINS),
+  contextNote: z
+    .string()
+    .trim()
+    .max(120, 'Context metadata must be 120 characters or fewer.')
+    .optional()
+    .default(''),
   requestText: z
     .string()
     .refine((value) => value.trim().length >= 5, {
