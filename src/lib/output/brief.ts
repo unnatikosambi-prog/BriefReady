@@ -12,6 +12,8 @@ function isCleanConfirmedFact(req: VerifiedRequirement): boolean {
   return (
     req.classification === 'CONFIRMED' &&
     !req.isExclusion &&
+    req.temporalScope !== 'CONDITIONAL' &&
+    req.temporalScope !== 'FUTURE' &&
     req.evidence.verified &&
     req.reviewStatus !== 'FLAGGED_UNSUPPORTED' &&
     req.reviewStatus !== 'POLARITY_ALERT' &&
@@ -74,6 +76,26 @@ export function buildProjectBrief(args: {
 
   const confirmedFacts = requirements.filter(isCleanConfirmedFact);
   const confirmedExclusions = requirements.filter(isCleanConfirmedExclusion);
+
+  const conditionalItems: BriefFactItem[] = requirements
+    .filter((r) => r.temporalScope === 'CONDITIONAL' && !r.isExclusion)
+    .map((req) => ({
+      id: `cond-${req.id}`,
+      text: `${req.title}${req.ambiguityReason ? ` — ${req.ambiguityReason}` : ''}`,
+      requirementId: req.id,
+      sourceQuote: req.evidence.matchedText ?? null,
+      evidenceMethod: req.evidence.method,
+    }));
+
+  const futureItems: BriefFactItem[] = requirements
+    .filter((r) => r.temporalScope === 'FUTURE' && !r.isExclusion)
+    .map((req) => ({
+      id: `future-${req.id}`,
+      text: `${req.title}${req.ambiguityReason ? ` — ${req.ambiguityReason}` : ''}`,
+      requirementId: req.id,
+      sourceQuote: req.evidence.matchedText ?? null,
+      evidenceMethod: req.evidence.method,
+    }));
 
   const unclearItems: BriefFactItem[] = requirements
     .filter((r) => r.classification === 'UNCLEAR')
@@ -216,8 +238,24 @@ export function buildProjectBrief(args: {
       userNotes: '',
     },
     {
+      key: 'conditionalRequirements',
+      title: '10. Conditional requirements',
+      subtitle: 'Gated features dependent on budget, approvals, or external criteria (not guaranteed).',
+      clientStatedFacts: conditionalItems,
+      fallbackText: 'To be confirmed.',
+      userNotes: '',
+    },
+    {
+      key: 'futureScope',
+      title: '11. Future scope',
+      subtitle: 'Phase 2 or deferred requests kept separate from immediate v1 deliverables.',
+      clientStatedFacts: futureItems,
+      fallbackText: 'To be confirmed.',
+      userNotes: '',
+    },
+    {
       key: 'unclearRequirements',
-      title: '10. Unclear requirements',
+      title: '12. Unclear requirements',
       subtitle: 'Mentioned phrases that remain vague, conditional, or flagged for review.',
       clientStatedFacts: unclearItems,
       fallbackText: 'To be confirmed.',
@@ -225,7 +263,7 @@ export function buildProjectBrief(args: {
     },
     {
       key: 'missingDecisions',
-      title: '11. Missing decisions',
+      title: '13. Missing decisions',
       subtitle: 'Important scope decisions absent from the initial client message.',
       clientStatedFacts: missingItems,
       fallbackText: 'To be confirmed.',
@@ -233,7 +271,7 @@ export function buildProjectBrief(args: {
     },
     {
       key: 'pendingDecisions',
-      title: '12. Pending client confirmations',
+      title: '14. Pending client confirmations',
       subtitle: 'High-impact contradictions, scope tensions, and sign-off decisions awaiting reply.',
       clientStatedFacts: pendingConfirmations,
       fallbackText: 'To be confirmed.',

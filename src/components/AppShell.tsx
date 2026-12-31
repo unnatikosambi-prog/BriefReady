@@ -7,11 +7,9 @@ import {
   ChevronRight,
   Compass,
   FilePlus2,
-  HelpCircle,
   Home,
   Menu,
   RotateCcw,
-  Settings2,
   X,
 } from 'lucide-react';
 import type { AnalysisResponse } from '@/lib/types';
@@ -19,10 +17,10 @@ import type { AnalysisResponse } from '@/lib/types';
 export type WorkspaceTab =
   | 'intake'
   | 'evidence'
+  | 'checklist'
   | 'brief'
   | 'questions'
-  | 'checklist'
-  | 'help';
+  | 'communication';
 
 export interface SessionHistoryItem {
   analysisId: string;
@@ -40,8 +38,6 @@ interface AppShellProps {
   onNewAnalysis: () => void;
   onReanalyze?: () => void;
   isAnalyzing: boolean;
-  aiConfigured: boolean | null;
-  configuredModel: string;
   children: React.ReactNode;
 }
 
@@ -54,8 +50,6 @@ export function AppShell({
   onNewAnalysis,
   onReanalyze,
   isAnalyzing,
-  aiConfigured,
-  configuredModel,
   children,
 }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -65,14 +59,19 @@ export function AppShell({
     setMobileMenuOpen(false);
   };
 
-  // Connected 4-stage workflow indicator
-  const workflowStage: 1 | 2 | 3 | 4 = isAnalyzing
+  // Connected 5-stage workflow indicator
+  const workflowStage: 1 | 2 | 3 | 4 | 5 = isAnalyzing
     ? 2
     : !analysis || activeTab === 'intake'
       ? 1
-      : activeTab === 'brief'
-        ? 4
-        : 3;
+      : activeTab === 'communication'
+        ? 5
+        : activeTab === 'brief' || activeTab === 'checklist'
+          ? 4
+          : 3;
+
+  const confirmedDeliverablesCount =
+    analysis?.deliverablesChecklist.filter((i) => i.group === 'CONFIRMED_DELIVERABLE').length ?? 0;
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-[#0a1628] text-slate-200 select-none">
@@ -98,7 +97,7 @@ export function AppShell({
               <div className="text-sm font-semibold tracking-tight text-white group-hover:text-teal-300 transition-colors">
                 BriefReady
               </div>
-              <div className="text-[10px] text-slate-400">Verification Workspace</div>
+              <div className="text-[10px] text-slate-400">Clarification Workspace</div>
             </div>
           </Link>
         </div>
@@ -125,17 +124,30 @@ export function AppShell({
               </div>
               {(
                 [
-                  { id: 'evidence', label: 'Evidence review', count: `${analysis.metrics.totalFindings}` },
-                  { id: 'brief', label: 'Project brief', count: `${analysis.brief.sections.length}` },
-                  { id: 'questions', label: 'Clarification questions', count: `${analysis.questions.length}` },
+                  {
+                    id: 'evidence',
+                    label: 'Evidence review',
+                    count: `${analysis.metrics.totalFindings}`,
+                  },
                   {
                     id: 'checklist',
-                    label: 'Domain checklist',
-                    count: `${
-                      analysis.domainChecklist.filter(
-                        (i) => i.status === 'MISSING_DECISION' || i.status === 'PARTIAL_OR_UNCLEAR'
-                      ).length
-                    } open`,
+                    label: 'Deliverables checklist',
+                    count: `${confirmedDeliverablesCount} agreed`,
+                  },
+                  {
+                    id: 'brief',
+                    label: 'Project brief',
+                    count: `${analysis.brief.sections.length}`,
+                  },
+                  {
+                    id: 'questions',
+                    label: 'Clarification questions',
+                    count: `${analysis.questions.length}`,
+                  },
+                  {
+                    id: 'communication',
+                    label: 'Client communication',
+                    count: '2 drafts',
                   },
                 ] as const
               ).map((item) => {
@@ -152,7 +164,9 @@ export function AppShell({
                     }`}
                   >
                     <span className="truncate">{item.label}</span>
-                    <span className="font-mono-code text-[10px] text-slate-400">{item.count}</span>
+                    <span className="font-mono-code text-[10px] text-slate-400 shrink-0">
+                      {item.count}
+                    </span>
                   </button>
                 );
               })}
@@ -192,7 +206,7 @@ export function AppShell({
         {/* Product Navigation */}
         <div className="px-3 pt-2 border-t border-slate-800/80 space-y-0.5">
           <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Resources
+            Guide
           </div>
           <Link
             href="/#how-it-works"
@@ -210,46 +224,17 @@ export function AppShell({
             <Home className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             <span>Product Overview</span>
           </Link>
-          <button
-            type="button"
-            onClick={() => handleNavClick(() => onSelectTab('help'))}
-            className={`w-full flex items-center justify-between rounded px-3 py-1.5 text-xs transition-colors cursor-pointer ${
-              activeTab === 'help'
-                ? 'bg-[#172b4d] text-white font-semibold border-l-2 border-teal-400'
-                : 'text-slate-300 hover:bg-[#11223d] hover:text-white'
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Settings2 className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-              <span>Help / API Setup</span>
-            </span>
-            {aiConfigured !== null && (
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  aiConfigured ? 'bg-teal-400' : 'bg-amber-400'
-                }`}
-                title={aiConfigured ? 'Gemini API configured' : 'API key missing'}
-              />
-            )}
-          </button>
         </div>
       </div>
 
-      {/* Bottom Model & Status Disclosure */}
-      <div className="px-4 py-3.5 border-t border-slate-800/80 text-[11px] text-slate-400 space-y-1">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] uppercase tracking-wider text-slate-500">AI Model</span>
-          <span
-            className={`text-[10px] font-medium ${
-              aiConfigured ? 'text-teal-300' : 'text-amber-300'
-            }`}
-          >
-            {aiConfigured === null ? 'Checking…' : aiConfigured ? 'Ready' : 'Key needed'}
-          </span>
+      {/* Subtle Product Principle Footer */}
+      <div className="px-4 py-3.5 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-300 mb-0.5">
+          Evidence Guardrail
         </div>
-        <div className="font-mono-code text-[11px] text-slate-200 truncate">
-          {analysis?.modelUsed ?? configuredModel}
-        </div>
+        <p className="text-[11px] text-slate-400">
+          Never confuse assumptions with client-confirmed requirements.
+        </p>
       </div>
     </div>
   );
@@ -257,7 +242,7 @@ export function AppShell({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#faf8f4] text-slate-900">
       {/* Desktop Compact Vertical Sidebar */}
-      <aside className="no-print hidden lg:block lg:w-56 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-slate-800">
+      <aside className="no-print hidden lg:block lg:w-60 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen border-r border-slate-800">
         {sidebarContent}
       </aside>
 
@@ -333,8 +318,14 @@ export function AppShell({
                   },
                   {
                     step: 4,
-                    label: 'Project Brief',
+                    label: 'Brief & Checklist',
                     tab: 'brief' as WorkspaceTab,
+                    enabled: Boolean(analysis),
+                  },
+                  {
+                    step: 5,
+                    label: 'Client Communication',
+                    tab: 'communication' as WorkspaceTab,
                     enabled: Boolean(analysis),
                   },
                 ] as const
@@ -342,7 +333,7 @@ export function AppShell({
                 const isDone =
                   s.step < workflowStage ||
                   (s.step === 2 && Boolean(analysis) && !isAnalyzing);
-                const isCurrent = s.step === workflowStage && activeTab !== 'help';
+                const isCurrent = s.step === workflowStage;
 
                 return (
                   <React.Fragment key={s.step}>
@@ -385,9 +376,9 @@ export function AppShell({
               })}
             </nav>
 
-            {/* Quick Context & Secondary Actions */}
+            {/* Quick Project Context & Re-analyse Action */}
             <div className="flex items-center gap-3 text-xs">
-              {analysis && activeTab !== 'help' && (
+              {analysis && (
                 <>
                   <span className="hidden md:inline text-slate-500">
                     <strong className="font-medium text-slate-800">{analysis.projectLabel}</strong>
@@ -406,16 +397,6 @@ export function AppShell({
                     </button>
                   )}
                 </>
-              )}
-              {activeTab !== 'help' && (
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('help')}
-                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 cursor-pointer"
-                >
-                  <HelpCircle className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Setup</span>
-                </button>
               )}
             </div>
           </div>

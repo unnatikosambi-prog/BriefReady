@@ -111,7 +111,7 @@ export function BriefEditorPanel({
               Project Brief Draft{brief.contextNote ? ` · ${brief.contextNote}` : ''}
             </span>
             <span className="font-mono-code">
-              {brief.domain} · {brief.modelUsed}
+              {brief.domain}
             </span>
           </div>
 

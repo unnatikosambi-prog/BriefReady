@@ -18,6 +18,15 @@ export interface AnalysisErrorState {
   modelAttempted?: string;
 }
 
+const DOMAIN_LABELS: Record<ProjectDomain, string> = {
+  Website: 'Website development',
+  'E-commerce': 'E-commerce',
+  'Web Application': 'Web application',
+  'Mobile Application': 'Mobile application',
+  'UI/UX': 'UI/UX design',
+  Other: 'Other projects',
+};
+
 interface RequestInputPanelProps {
   projectLabel: string;
   onProjectLabelChange: (value: string) => void;
@@ -30,7 +39,6 @@ interface RequestInputPanelProps {
   onClearEditor: () => void;
   onSelectExample: (preset: SampleRequestPreset) => void;
   onAnalyze: () => void;
-  onOpenSetup: () => void;
   isAnalyzing: boolean;
   error: AnalysisErrorState | null;
 }
@@ -47,7 +55,6 @@ export function RequestInputPanel({
   onClearEditor,
   onSelectExample,
   onAnalyze,
-  onOpenSetup,
   isAnalyzing,
   error,
 }: RequestInputPanelProps) {
@@ -64,15 +71,16 @@ export function RequestInputPanel({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      {/* Document-Analysis Header */}
+      {/* Document-Analysis Header with Concise Onboarding */}
       <header className="border-b border-[#e5e1d8] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-medium tracking-tight text-slate-950">
             New requirement clarification
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Paste the client&apos;s unmodified email, chat, or brief below. Every extracted finding
-            is verified against exact wording.
+          <p className="text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">
+            Paste the client&apos;s unmodified email, chat, or brief below — typos, informal phrasing,
+            or Hinglish included. BriefReady separates what is clearly agreed from vague wishes and
+            missing decisions.
           </p>
         </div>
 
@@ -92,7 +100,23 @@ export function RequestInputPanel({
         </button>
       </header>
 
-      {/* Expandable Compact Example Library (Updates Project Name, Domain, Context & Text atomically) */}
+      {/* Compact 3-Step First-Time Guidance Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-b border-[#e5e1d8] pb-4 text-xs text-slate-600">
+        <div>
+          <span className="font-semibold text-teal-900">1. Keep original words:</span>{' '}
+          Do not fix grammar or guess missing answers before analysing.
+        </div>
+        <div>
+          <span className="font-semibold text-teal-900">2. Pick project domain:</span>{' '}
+          Adapts missing-decision checks (pages, payments, platforms, handoff).
+        </div>
+        <div>
+          <span className="font-semibold text-teal-900">3. Review &amp; send:</span>{' '}
+          Inspect exact quotes, edit your brief, and copy client messages.
+        </div>
+      </div>
+
+      {/* Expandable Compact Example Library */}
       {examplesOpen && (
         <section
           aria-label="Example client request library"
@@ -100,7 +124,7 @@ export function RequestInputPanel({
         >
           <div className="px-4 py-2 bg-[#f5f2eb] flex items-center justify-between text-[11px]">
             <span className="font-semibold uppercase tracking-wider text-slate-600">
-              Select a sample request (replaces project name, domain, and editor text)
+              Select a sample request (updates project name, domain, and editor text)
             </span>
             <button
               type="button"
@@ -130,7 +154,7 @@ export function RequestInputPanel({
                   <p className="text-xs text-slate-600 mt-0.5">{sample.summary}</p>
                 </div>
                 <span className="shrink-0 text-[11px] font-mono-code text-slate-500">
-                  {sample.domain}
+                  {DOMAIN_LABELS[sample.domain]}
                 </span>
               </button>
             );
@@ -138,7 +162,7 @@ export function RequestInputPanel({
         </section>
       )}
 
-      {/* A. Project Identity (Open Editorial Hierarchy — No Generic Cards) */}
+      {/* A. Project Identity */}
       <section aria-label="Project identity" className="space-y-4 pb-2 border-b border-[#e5e1d8]">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
           <div className="md:col-span-6">
@@ -164,7 +188,7 @@ export function RequestInputPanel({
               htmlFor="project-context-input"
               className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1"
             >
-              Context / source channel{' '}
+              Source channel{' '}
               <span className="font-normal lowercase text-slate-400">(optional)</span>
             </label>
             <input
@@ -199,7 +223,7 @@ export function RequestInputPanel({
                       : 'border-[#d9d4c9] bg-white text-slate-700 hover:bg-[#f5f2eb]'
                   }`}
                 >
-                  {d}
+                  {DOMAIN_LABELS[d]}
                 </button>
               );
             })}
@@ -207,7 +231,7 @@ export function RequestInputPanel({
         </div>
       </section>
 
-      {/* B. Original Client Request Editor (Primary Focus) */}
+      {/* B. Original Client Request Editor */}
       <section aria-label="Original client request editor" className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <label
@@ -235,7 +259,7 @@ export function RequestInputPanel({
 
         <textarea
           id="client-request-textarea"
-          rows={9}
+          rows={8}
           value={requestText}
           onChange={(e) => onRequestTextChange(e.target.value)}
           placeholder="Paste the client's raw message, email, or requirements verbatim..."
@@ -252,33 +276,21 @@ export function RequestInputPanel({
         </div>
       </section>
 
-      {/* Honest Error State (Including actionable Setup link on MISSING_API_KEY) */}
+      {/* Honest Server Error Alert */}
       {error && (
         <div
           role="alert"
           className="border-l-[3px] border-l-rose-600 border border-rose-200 bg-rose-50/80 px-4 py-3.5 text-xs text-rose-950 space-y-1.5"
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="h-4 w-4 text-rose-700 shrink-0" />
-              <span>Analysis failed ({error.code})</span>
-            </div>
-            {error.code === 'MISSING_API_KEY' && (
-              <button
-                type="button"
-                onClick={onOpenSetup}
-                className="font-semibold text-rose-900 underline underline-offset-2 hover:text-rose-700 cursor-pointer"
-              >
-                Open API setup guide →
-              </button>
-            )}
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="h-4 w-4 text-rose-700 shrink-0" />
+            <span>Analysis unavailable ({error.code})</span>
           </div>
-          <p className="leading-relaxed text-rose-900">{error.message}</p>
-          {error.modelAttempted && (
-            <p className="font-mono-code text-[11px] text-rose-800">
-              Configured model: {error.modelAttempted}
-            </p>
-          )}
+          <p className="leading-relaxed text-rose-900">
+            {error.code === 'MISSING_API_KEY'
+              ? 'This deployment does not currently have a server-side Gemini API key configured (GEMINI_API_KEY). Ask the site maintainer to set GEMINI_API_KEY in server environment variables and redeploy.'
+              : error.message}
+          </p>
         </div>
       )}
 
@@ -287,11 +299,12 @@ export function RequestInputPanel({
         <div className="text-xs text-slate-600">
           {isAnalyzing ? (
             <span className="text-teal-900 font-medium">
-              Running deterministic pre-scan, Gemini extraction, and quote verification...
+              Scanning phrasing, extracting requirements, and verifying exact quotes...
             </span>
           ) : (
             <span>
-              Unsupported claims are flagged for human review, never promoted to confirmed scope.
+              Unsupported claims are flagged for review — never silently converted into confirmed
+              scope.
             </span>
           )}
         </div>

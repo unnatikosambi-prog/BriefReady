@@ -126,7 +126,7 @@ export function LandingInteractiveDemo() {
           </span>
         </div>
         <Link
-          href="/workspace?sample=vague-bakery"
+          href="/app?sample=vague-bakery"
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800 hover:text-teal-950 hover:underline underline-offset-2"
         >
           Run this request in live workspace

@@ -1,123 +1,103 @@
 # BriefReady
 
-**Turn informal client requests into evidence-linked, editable project briefs.**
+**Before you build it, understand it.**
 
-BriefReady is a lightweight requirement-clarification workspace built for freelancers, freelance designers, developers, and small digital agencies. Rather than acting as a generic chatbot or assuming missing details, BriefReady keeps the client's original wording verbatim and separates **Confirmed** requirements, **Unclear** phrasing, **Missing** decisions, **Explicit exclusions**, and **Contradictions / Scope tensions**.
+BriefReady is an evidence-linked client requirement clarification and project briefing workspace for freelancers, designers, developers, and small digital agencies. Rather than acting as a generic chatbot or turning guesses into client commitments, BriefReady preserves the client's original wording verbatim and separates **Confirmed** requirements, **Unclear** phrasing, **Missing** decisions, **Explicit exclusions**, **Conditional / Future scope**, and **Contradictions / Scope tensions**.
 
 ---
 
 ## Core Workflow & Features
 
-1. **Request Intake & Deterministic Pre-Analysis**
-   - Paste one informal client request verbatim alongside an optional project label and domain (`Website`, `Web Application`, `Mobile Application`, `UI/UX`, `Other`).
-   - Local deterministic pre-analysis scans immediately for vague terms (`modern`, `simple`, `attractive`, `user-friendly`, `fast`, `affordable`, `professional`, `ASAP`, `scalable`, `secure`, `easy to use` — evaluated in surrounding context), dates/deadlines, quantities, deliverable phrases, negations, conditionals/future markers, and Hinglish expressions.
+1. **Landing Onboarding & Embedded Walkthrough (`/`)**
+   - Plain-language explanation of **Confirmed**, **Unclear**, and **Missing** for freelancers.
+   - **Watch Demo** section serving an embedded HTML5 walkthrough video (`public/briefready-demo.webm` & `public/briefready-demo-poster.png`).
+   - Interactive bakery scope demonstration showing live highlight-to-finding tracing.
+   - Single **Try BriefReady** action entering the workspace at `/app` (`/workspace` redirects to `/app`).
 
-2. **Structured AI Extraction (`@google/genai`)**
-   - Server-side extraction via `/api/analyze` using Google Gemini (`gemini-2.5-flash` by default, configurable via `GEMINI_MODEL`) with `application/json` schema constraints and strict **Zod** validation.
-   - API keys remain strictly server-side (`GEMINI_API_KEY`). No login or database is used in this stateless MVP.
+2. **Request Intake & Deterministic Pre-Analysis (`/app`)**
+   - Enter an optional project name, optional source channel context, choose a project domain (`Website`, `E-commerce`, `Web Application`, `Mobile Application`, `UI/UX`, `Other`), and paste the raw message verbatim.
+   - Preserves typos, slang, and Hinglish without rewriting.
+   - Scans locally before AI extraction for vague terms (`modern`, `simple`, `attractive`, `user-friendly`, `fast`, `affordable`, `professional`, `ASAP`, `soon`, `as early as possible`, `scalable`, `secure`, `easy to use` evaluated in context), dates/deadlines, quantities, deliverable cues, negations, conditionals/future markers, and Hinglish expressions.
 
-3. **4-Tier Evidence Verification Engine (Improvement A)**
-   - Independently checks every AI-proposed `sourceQuote` against the preserved verbatim request and computes exact character offsets `[startIndex, endIndex]`:
+3. **Structured AI Extraction (`@google/genai`)**
+   - Server-side extraction via `POST /api/analyze` using Google Gemini (`gemini-3.5-flash-lite` by default, configurable via `GEMINI_MODEL`) with `application/json` `responseSchema` and strict **Zod** validation (`src/lib/schemas.ts`).
+   - API keys remain strictly server-side (`GEMINI_API_KEY`). Zero developer API setup UI is exposed to freelancer end users.
+
+4. **4-Tier Evidence Verification Engine & Classification Guardrails**
+   - Checks every AI-proposed `sourceQuote` against the preserved client wording and computes character offsets `[startIndex, endIndex]`:
      - `EXACT`: verbatim substring match.
-     - `NORMALISED`: case, whitespace, smart-quote, dash, and punctuation-normalized offset-mapped match.
-     - `TYPO_TOLERANT`: token-window alignment with bounded Damerau-Levenshtein distance and bigram safeguards (`similarity >= 0.72`).
-     - `HINGLISH_AWARE`: bidirectional Romanized Hindi-English equivalence mapping (e.g., `abhi nahi chahiye`, `baad me`, `hafte`, `sasta`, `banwana`).
+     - `NORMALISED`: case, whitespace, smart-quote, dash, and punctuation-normalized match.
+     - `TYPO_TOLERANT`: token-window alignment using bounded Damerau-Levenshtein distance and bigram safeguards (`similarity >= 0.72`).
+     - `HINGLISH_AWARE`: bidirectional Romanized Hindi-English equivalence mapping (`abhi nahi chahiye`, `baad me`, `jaldi`, `sasta`, `banwana`).
      - `NO_RELIABLE_MATCH`: unsupported quotes are blocked from `CONFIRMED` and flagged for human review.
-   - Deterministic guardrails also catch **negation/polarity inversion** (e.g., `"We do not need online payments at this stage"`), **conditional/future phrasing** (`"Maybe add user login later"`), and **unclarified vague terms**.
+   - Deterministic guardrails catch negation/polarity inversions (`POLARITY_ALERT`), isolate conditional/future phrases (`CONDITIONAL` / `FUTURE`), and preserve **human final review** (`Approve`, `Confirm`, `Unclear`, `Missing`, `Exclusion`).
 
-4. **Split-Screen Evidence Inspection**
-   - **Left pane:** exact unmodified client message with interactive color-coded highlights.
-   - **Right pane:** structured findings with classification badges, evidence tier, verification notes, guardrail overrides, and human review controls (`Approve`, `Confirm`, `Unclear`, `Exclusion`). Clicking any finding highlights its source phrase; clicking any highlight focuses the linked finding.
+5. **Three-Pane Evidence Inspection Workspace**
+   - **Left pane:** Verbatim client request with interactive color-coded source highlights and match-method offsets.
+   - **Centre pane:** Structured requirement ledger displaying issue title, category, evidence quote (or explicit absence note for missing decisions), explanation, why it matters, what needs clarification, suggested client question, and impact-based priority (`HIGH` / `MEDIUM` / `LOW`).
+   - **Right pane:** Prioritised clarification questions, unresolved missing decisions, and project context summary.
 
-5. **Contradiction & Scope-Tension Review (Improvement B)**
-   - Surfaces logical contradictions (conflicting payment inclusion vs. exclusion, conflicting page counts such as `5 pages` vs. `homepage and two additional pages`, conflicting delivery timelines) separately from **Scope Tensions** (broad platform ambition vs. tight budget or tomorrow turnaround). Both sides are quoted verbatim and linked to clarification questions.
+6. **Contradictions & Scope-Tension Review**
+   - Surfaces logical contradictions (e.g., conflicting payment instructions or page counts) quoting both conflicting phrases verbatim without silently resolving either side, clearly distinguished from `SCOPE_TENSION`.
 
-6. **Domain-Aware Clarification Checklists (Improvement C)**
-   - Generates tailored checklists for `Website`, `Web Application`, `Mobile Application`, `UI/UX`, and `Other`. Absent areas are explicitly marked as **Missing Decisions / Recommended Clarification Areas**, never as confirmed client scope.
+7. **Separated Deliverables Checklist & Domain Coverage**
+   - **Deliverables checklist** (`src/components/DomainChecklistPanel.tsx`) strictly isolates:
+     1. **Confirmed deliverables** (evidence-verified v1 commitments only, checkable & editable)
+     2. **Pending confirmations** (unclear, conditional, future, missing, or contradicted items)
+     3. **Optional domain recommendations** (tailored for `Website`, `E-commerce`, `Web Application`, `Mobile Application`, `UI/UX`, `Other` — never automatically treated as agreed deliverables)
 
-7. **Prioritised Client Questions & Editable 10-Section Project Brief**
-   - `HIGH` / `MEDIUM` / `LOW` clarification questions tied directly to ambiguities, missing decisions, contradictions, and checklist gaps — individually selectable and copy-ready.
-   - 10-section document brief keeping **Client-Stated Verified Facts** separate from **User Edits**, defaulting unresolved sections to `"To be confirmed."`, with copy and `.md` export.
+8. **14-Section Editable Project Brief**
+   - Separates verified client-stated facts from editable user notes and preserves unresolved sections as `"To be confirmed."`, including dedicated sections for **Conditional requirements**, **Future scope**, **Unclear requirements**, **Missing decisions**, and **Pending client confirmations**, with copy, `.md` export, and Print/PDF.
+
+9. **Prioritised Questions & Client Communication Assistant**
+   - Dedicated **Client Communication Assistant** (`src/components/ClientCommunicationPanel.tsx`) generating editable, copy-ready **Option 1 — Message** (WhatsApp/chat) and **Option 2 — Email** (subject line, greeting, context respecting exclusions, prioritised questions, closing) from real open gaps without auto-sending.
 
 ---
 
-## Technology Stack & External Services
+## Technology Stack
 
-- **Framework:** Next.js (App Router) + React + TypeScript
-- **Styling:** Tailwind CSS v4
+- **Framework:** Next.js 15 (App Router) + React 19 + TypeScript
+- **Styling:** Tailwind CSS v4 + `@fontsource/newsreader`, `@fontsource/plus-jakarta-sans`, `@fontsource/jetbrains-mono`
 - **Validation:** Zod (`src/lib/schemas.ts`)
-- **AI Extraction:** Google Gemini API (`@google/genai`), model `gemini-2.5-flash` (overridable via `GEMINI_MODEL`)
+- **AI Extraction:** Google Gemini API (`@google/genai`, default model `gemini-3.5-flash-lite`)
 - **Icons:** `lucide-react`
-- **Testing:** Vitest (`tests/*.test.ts`)
-- **Deployment Target:** Vercel
+- **Testing:** Vitest (`tests/*.test.ts`) + Playwright headless Edge E2E (`tests/e2e.browser.mjs`)
+- **Deployment Target:** Vercel (serverless Next.js App Router + `public/` static assets)
 
 ---
 
-## Architecture Overview
-
-See [docs/architecture.md](docs/architecture.md) for the full layered pipeline diagram and module responsibilities.
-
-```text
-src/
-├── app/
-│   ├── api/analyze/route.ts       # Server endpoint: Zod validation -> pipeline -> error handling
-│   ├── api/health/route.ts        # Readiness & configured model disclosure
-│   └── page.tsx                   # Client workspace state & live brief synchronization
-├── components/                    # AppShell, RequestInputPanel, SplitEvidenceView, ContradictionBanner,
-│                                  # DomainChecklistPanel, QuestionsPanel, BriefEditorPanel
-└── lib/
-    ├── preanalysis/               # Deterministic lexicon & signal scanner
-    ├── ai/                        # Prompt builder & Gemini JSON client
-    ├── verification/              # Normalize, 4-tier evidence matcher, guardrails, contradictions, checklists
-    └── output/                    # Prioritised question ranker & 10-section brief builder
-```
-
----
-
-## Local Setup
+## Local Setup & Deployment (Maintainers)
 
 1. Install dependencies:
    ```bash
    npm install
    ```
-2. Copy environment template and configure your server-side Gemini API key:
-   ```bash
-   cp .env.example .env.local
-   ```
-   Edit `.env.local`:
+2. Configure server-side environment variables in gitignored `.env.local` (never commit keys or put real keys in `.env.example`):
    ```env
-   GEMINI_API_KEY=your_actual_gemini_api_key
-   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_API_KEY=your_google_ai_studio_key
+   GEMINI_MODEL=gemini-3.5-flash-lite
    ```
-3. Run automated tests and typechecking:
+3. Verify types, automated unit/scenario tests, production build, and browser E2E:
    ```bash
    npm run typecheck
    npm test
+   npm run build
+   npm run test:e2e
    ```
 4. Start the development server:
    ```bash
    npm run dev
    ```
+   Open **http://localhost:3000** (landing page) and click **Try BriefReady** to enter `/app`.
+
+5. **Vercel Deployment:** Connect repository in Vercel, add server environment variables `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` in Project Settings -> Environment Variables, and deploy. Note `maxDuration = 60` is configured on `/api/analyze`.
 
 ---
 
-## Known Limitations
-
-- **Cross-lingual & Hinglish scope:** The Hinglish matcher uses a curated bilingual equivalence dictionary for common client expressions; uncommon regional phrasing or idioms outside the lexicon will fall back to `NO_RELIABLE_MATCH` and require human review.
-- **Semantic interpretation vs. string matching:** Verifying that a phrase exists in the source text does not guarantee an LLM interpreted subtle sarcasm or implied dependencies correctly; human oversight remains mandatory before sending a brief.
-- **Stateless MVP:** By design, no login or database persistence is included; refreshing the browser clears the active session. Export as Markdown or copy before closing.
-- **Live AI requirement:** Because BriefReady never substitutes fabricated output on API errors, live extraction requires a valid `GEMINI_API_KEY` on the server.
-
----
-
-## Team & Contribution Structure
+## Team & Attribution
 
 **Team:** Unnati Kosambi & Chintvi Shah (We Code Coders Hackathon)
 
-- **Unnati Kosambi:** Requirement classification design, Gemini extraction prompt & Zod schemas, vague-term lexicon, 4-tier evidence verification engine, negation/contradiction guardrails, and scenario test suite.
-- **Chintvi Shah:** Editorial UI design, AppShell navigation rail, Request Intake workspace, split-screen source highlighting & bidirectional inspection, domain checklist UI, prioritised question copy workflow, and 10-section brief editor.
-- **Shared:** System architecture, `/api/analyze` integration, end-to-end verification, debugging, documentation, and deployment.
-
-### AI Assistance & Tooling Disclosure
-- Reused open-source packages: Next.js, React, Tailwind CSS, Zod, `@google/genai`, `lucide-react`, and Vitest.
-- AI coding assistance was used during development alongside manual review, deterministic verification design, and automated testing.
+- **Unnati Kosambi:** Requirement classification design, Gemini extraction prompt & Zod schemas, vague-term lexicon, 4-tier evidence verification engine, negation/contradiction guardrails, communication draft logic, and automated scenario test suite.
+- **Chintvi Shah:** Editorial UI design, landing page & Watch Demo composition, AppShell navigation rail, `/app` intake workspace, three-pane evidence inspection, deliverables checklist separation, project brief editor, and Client Communication Assistant UI.
+- **Shared:** System architecture, `/api/analyze` integration, browser E2E testing, debugging, deployment preparation, and documentation.

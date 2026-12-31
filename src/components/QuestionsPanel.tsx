@@ -11,6 +11,7 @@ interface QuestionsPanelProps {
   questions: ClarificationQuestion[];
   onUpdateQuestionText: (id: string, text: string) => void;
   onInspectRequirement: (requirementId: string) => void;
+  onOpenCommunicationAssistant?: () => void;
 }
 
 export function QuestionsPanel({
@@ -18,6 +19,7 @@ export function QuestionsPanel({
   questions,
   onUpdateQuestionText,
   onInspectRequirement,
+  onOpenCommunicationAssistant,
 }: QuestionsPanelProps) {
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | Priority>('ALL');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
@@ -127,6 +129,16 @@ export function QuestionsPanel({
             )}
             {copiedId === 'ALL' ? 'Copied All Questions' : 'Copy All Questions'}
           </button>
+
+          {onOpenCommunicationAssistant && (
+            <button
+              type="button"
+              onClick={onOpenCommunicationAssistant}
+              className="inline-flex items-center gap-1.5 rounded bg-[#0a1628] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#132540] cursor-pointer"
+            >
+              Draft Message / Email →
+            </button>
+          )}
         </div>
       </div>
 

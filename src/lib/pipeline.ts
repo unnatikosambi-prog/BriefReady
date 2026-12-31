@@ -4,11 +4,18 @@ import {
   type GeminiExtractionResult,
 } from './ai/gemini';
 import { buildProjectBrief } from './output/brief';
-import { buildPrioritisedQuestions } from './output/questions';
+import { buildClientCommunications } from './output/communication';
+import {
+  buildPrioritisedQuestions,
+  deriveWhyItMattersForRequirement,
+} from './output/questions';
 import { runPreAnalysis } from './preanalysis/engine';
 import type { AIExtractionPayload } from './schemas';
 import type { AnalysisResponse, PreAnalysisResult, ProjectDomain } from './types';
-import { buildDomainChecklist } from './verification/checklists';
+import {
+  buildDeliverablesChecklist,
+  buildDomainChecklist,
+} from './verification/checklists';
 import { verifyAndClassifyCandidate } from './verification/classification';
 import { detectContradictionsAndTensions } from './verification/contradictions';
 
@@ -46,7 +53,7 @@ export function assembleVerifiedAnalysis(args: {
     modelUsed,
   } = args;
 
-  const requirements = extraction.requirements.map((candidate, index) =>
+  const rawRequirements = extraction.requirements.map((candidate, index) =>
     verifyAndClassifyCandidate(
       { ...candidate, id: candidate.id || `req-${index + 1}` },
       originalRequest,
@@ -57,11 +64,26 @@ export function assembleVerifiedAnalysis(args: {
   const contradictionsAndTensions = detectContradictionsAndTensions(
     originalRequest,
     preAnalysis,
-    requirements,
+    rawRequirements,
     extraction.contradictionsAndTensions
   );
 
+  const candidateMap = new Map(extraction.requirements.map((c) => [c.id, c]));
+  const requirements = rawRequirements.map((req) => ({
+    ...req,
+    whyItMatters:
+      candidateMap.get(req.id)?.clarificationQuestion?.whyItMatters ??
+      deriveWhyItMattersForRequirement(req),
+  }));
+
   const domainChecklist = buildDomainChecklist(domain, requirements, originalRequest);
+
+  const deliverablesChecklist = buildDeliverablesChecklist(
+    domain,
+    requirements,
+    contradictionsAndTensions,
+    domainChecklist
+  );
 
   const questions = buildPrioritisedQuestions(
     requirements,
@@ -76,6 +98,14 @@ export function assembleVerifiedAnalysis(args: {
     contextNote,
     projectSummary: extraction.projectSummary,
     modelUsed,
+    requirements,
+    contradictionsAndTensions,
+    questions,
+  });
+
+  const communicationDrafts = buildClientCommunications({
+    projectLabel: projectLabel || `Untitled ${domain} Brief`,
+    domain,
     requirements,
     contradictionsAndTensions,
     questions,
@@ -110,8 +140,10 @@ export function assembleVerifiedAnalysis(args: {
     requirements,
     contradictionsAndTensions,
     domainChecklist,
+    deliverablesChecklist,
     questions,
     brief,
+    communicationDrafts,
     metrics: {
       totalFindings: requirements.length,
       confirmedCount,

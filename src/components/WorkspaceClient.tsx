@@ -1,14 +1,14 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   AppShell,
   type SessionHistoryItem,
   type WorkspaceTab,
 } from '@/components/AppShell';
 import { BriefEditorPanel } from '@/components/BriefEditorPanel';
+import { ClientCommunicationPanel } from '@/components/ClientCommunicationPanel';
 import { DomainChecklistPanel } from '@/components/DomainChecklistPanel';
-import { HelpSetupPanel } from '@/components/HelpSetupPanel';
 import { QuestionsPanel } from '@/components/QuestionsPanel';
 import {
   RequestInputPanel,
@@ -16,16 +16,23 @@ import {
 } from '@/components/RequestInputPanel';
 import { SplitEvidenceView } from '@/components/SplitEvidenceView';
 import { buildProjectBrief } from '@/lib/output/brief';
+import { buildClientCommunications } from '@/lib/output/communication';
 import { SAMPLE_REQUESTS, type SampleRequestPreset } from '@/lib/samples';
 import type {
   AnalysisResponse,
   BriefSectionKey,
   Classification,
+  ClientCommunicationDrafts,
+  DeliverableGroup,
+  DeliverablesChecklistItem,
   DomainChecklistItem,
   ProjectDomain,
   VerifiedRequirement,
 } from '@/lib/types';
-import { buildDomainChecklist } from '@/lib/verification/checklists';
+import {
+  buildDeliverablesChecklist,
+  buildDomainChecklist,
+} from '@/lib/verification/checklists';
 
 export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string }) {
   const initialPreset = initialSampleId
@@ -43,27 +50,6 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
   const [selectedRequirementId, setSelectedRequirementId] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [error, setError] = useState<AnalysisErrorState | null>(null);
-
-  const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
-  const [configuredModel, setConfiguredModel] = useState<string>('gemini-3.5-flash-lite');
-
-  const refreshHealth = useCallback(async () => {
-    try {
-      const res = await fetch('/api/health', { cache: 'no-store' });
-      if (!res.ok) return;
-      const data = await res.json();
-      setAiConfigured(Boolean(data?.aiConfigured));
-      if (typeof data?.model === 'string' && data.model.trim()) {
-        setConfiguredModel(data.model.trim());
-      }
-    } catch {
-      // Leave health unknown if server check cannot be reached
-    }
-  }, []);
-
-  useEffect(() => {
-    refreshHealth();
-  }, [refreshHealth]);
 
   const commitAnalysisUpdate = useCallback(
     (updater: (prev: AnalysisResponse) => AnalysisResponse) => {
@@ -166,9 +152,6 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
       const data = await response.json();
       if (!response.ok) {
         const code = data?.error?.code ?? `HTTP_${response.status}`;
-        if (code === 'MISSING_API_KEY') {
-          setAiConfigured(false);
-        }
         setError({
           code,
           message:
@@ -179,10 +162,10 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
       }
 
       const result = data as AnalysisResponse;
-      setAiConfigured(true);
-      setConfiguredModel(result.modelUsed);
       setAnalysis(result);
-      setSessionAnalyses((prev) => [result, ...prev.filter((i) => i.analysisId !== result.analysisId)].slice(0, 8));
+      setSessionAnalyses((prev) =>
+        [result, ...prev.filter((i) => i.analysisId !== result.analysisId)].slice(0, 8)
+      );
       setSelectedRequirementId(result.requirements[0]?.id ?? null);
       setActiveTab('evidence');
     } catch {
@@ -234,7 +217,6 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
       const existingNotesByArea = new Map(
         prev.domainChecklist.map((item) => [item.area, item.userNote])
       );
-      const customItems = prev.domainChecklist.filter((item) => item.id.startsWith('chk-custom-'));
       const rebuiltChecklist = buildDomainChecklist(
         prev.domain,
         updatedReqs,
@@ -243,6 +225,22 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
         ...item,
         userNote: existingNotesByArea.get(item.area) || item.userNote,
       }));
+
+      const prevDelivMap = new Map(
+        prev.deliverablesChecklist.map((d) => [d.id, d])
+      );
+      const customDeliverables = prev.deliverablesChecklist.filter((d) =>
+        d.id.startsWith('deliv-custom-')
+      );
+      const rebuiltDeliverables = buildDeliverablesChecklist(
+        prev.domain,
+        updatedReqs,
+        prev.contradictionsAndTensions,
+        rebuiltChecklist
+      ).map((item) => {
+        const old = prevDelivMap.get(item.id);
+        return old ? { ...item, checked: old.checked, title: old.title } : item;
+      });
 
       const preservedNotes = new Map(
         prev.brief.sections.map((s) => [s.key, s.userNotes])
@@ -262,11 +260,21 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
         userNotes: preservedNotes.get(s.key) ?? '',
       }));
 
+      const communicationDrafts = buildClientCommunications({
+        projectLabel: prev.brief.projectLabel,
+        domain: prev.domain,
+        requirements: updatedReqs,
+        contradictionsAndTensions: prev.contradictionsAndTensions,
+        questions: prev.questions,
+      });
+
       return {
         ...prev,
         requirements: updatedReqs,
-        domainChecklist: [...rebuiltChecklist, ...customItems],
+        domainChecklist: rebuiltChecklist,
+        deliverablesChecklist: [...rebuiltDeliverables, ...customDeliverables],
         brief: rebuiltBrief,
+        communicationDrafts,
         metrics: {
           ...prev.metrics,
           confirmedCount: updatedReqs.filter(
@@ -283,7 +291,50 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
     });
   };
 
-  const handleUpdateChecklistItem = (
+  const handleToggleDeliverable = (id: string) => {
+    commitAnalysisUpdate((prev) => ({
+      ...prev,
+      deliverablesChecklist: prev.deliverablesChecklist.map((item) =>
+        item.id === id ? { ...item, checked: !item.checked } : item
+      ),
+    }));
+  };
+
+  const handleUpdateDeliverable = (
+    id: string,
+    updates: Partial<DeliverablesChecklistItem>
+  ) => {
+    commitAnalysisUpdate((prev) => ({
+      ...prev,
+      deliverablesChecklist: prev.deliverablesChecklist.map((item) =>
+        item.id === id ? { ...item, ...updates } : item
+      ),
+    }));
+  };
+
+  const handleAddDeliverableItem = (
+    group: DeliverableGroup,
+    title: string,
+    description: string
+  ) => {
+    commitAnalysisUpdate((prev) => ({
+      ...prev,
+      deliverablesChecklist: [
+        ...prev.deliverablesChecklist,
+        {
+          id: `deliv-custom-${Date.now()}`,
+          group,
+          title,
+          description,
+          checked: false,
+          sourceQuote: null,
+          requirementId: null,
+        },
+      ],
+    }));
+  };
+
+  const handleUpdateDomainItem = (
     id: string,
     updates: Partial<DomainChecklistItem>
   ) => {
@@ -293,26 +344,6 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
         item.id === id ? { ...item, ...updates } : item
       ),
     }));
-  };
-
-  const handleAddChecklistItem = (area: string, description: string) => {
-    commitAnalysisUpdate((prev) => {
-      const newItem: DomainChecklistItem = {
-        id: `chk-custom-${Date.now()}`,
-        domain: prev.domain,
-        area,
-        description,
-        status: 'MISSING_DECISION',
-        isRecommendedClarification: true,
-        supportingRequirementIds: [],
-        sourceQuote: null,
-        userNote: '',
-      };
-      return {
-        ...prev,
-        domainChecklist: [...prev.domainChecklist, newItem],
-      };
-    });
   };
 
   const handleUpdateQuestionText = (id: string, questionText: string) => {
@@ -338,10 +369,19 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
         userNotes: preservedNotes.get(s.key) ?? '',
       }));
 
+      const communicationDrafts = buildClientCommunications({
+        projectLabel: prev.brief.projectLabel,
+        domain: prev.domain,
+        requirements: prev.requirements,
+        contradictionsAndTensions: prev.contradictionsAndTensions,
+        questions: nextQuestions,
+      });
+
       return {
         ...prev,
         questions: nextQuestions,
         brief: rebuiltBrief,
+        communicationDrafts,
       };
     });
   };
@@ -362,6 +402,26 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
           s.key === key ? { ...s, userNotes: notes } : s
         ),
       },
+    }));
+  };
+
+  const handleUpdateCommunicationDrafts = (updates: Partial<ClientCommunicationDrafts>) => {
+    commitAnalysisUpdate((prev) => ({
+      ...prev,
+      communicationDrafts: { ...prev.communicationDrafts, ...updates },
+    }));
+  };
+
+  const handleResetCommunicationDrafts = () => {
+    commitAnalysisUpdate((prev) => ({
+      ...prev,
+      communicationDrafts: buildClientCommunications({
+        projectLabel: prev.brief.projectLabel,
+        domain: prev.domain,
+        requirements: prev.requirements,
+        contradictionsAndTensions: prev.contradictionsAndTensions,
+        questions: prev.questions,
+      }),
     }));
   };
 
@@ -387,8 +447,6 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
       onNewAnalysis={handleNewAnalysis}
       onReanalyze={runAnalysis}
       isAnalyzing={isAnalyzing}
-      aiConfigured={aiConfigured}
-      configuredModel={configuredModel}
     >
       {activeTab === 'intake' && (
         <RequestInputPanel
@@ -403,7 +461,6 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
           onClearEditor={handleClearEditor}
           onSelectExample={handleSelectExample}
           onAnalyze={runAnalysis}
-          onOpenSetup={() => setActiveTab('help')}
           isAnalyzing={isAnalyzing}
           error={error}
         />
@@ -419,6 +476,7 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
           onJumpToQuestions={() => setActiveTab('questions')}
           onJumpToChecklist={() => setActiveTab('checklist')}
           onJumpToBrief={() => setActiveTab('brief')}
+          onJumpToCommunication={() => setActiveTab('communication')}
         />
       )}
 
@@ -426,19 +484,12 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
         <DomainChecklistPanel
           key={analysis.analysisId}
           domain={analysis.domain}
-          items={analysis.domainChecklist}
-          onUpdateItem={handleUpdateChecklistItem}
-          onAddItem={handleAddChecklistItem}
-          onInspectRequirement={jumpToRequirementEvidence}
-        />
-      )}
-
-      {activeTab === 'questions' && analysis && (
-        <QuestionsPanel
-          key={analysis.analysisId}
-          projectLabel={analysis.projectLabel}
-          questions={analysis.questions}
-          onUpdateQuestionText={handleUpdateQuestionText}
+          deliverablesChecklist={analysis.deliverablesChecklist}
+          domainChecklist={analysis.domainChecklist}
+          onToggleDeliverable={handleToggleDeliverable}
+          onUpdateDeliverable={handleUpdateDeliverable}
+          onAddDeliverableItem={handleAddDeliverableItem}
+          onUpdateDomainItem={handleUpdateDomainItem}
           onInspectRequirement={jumpToRequirementEvidence}
         />
       )}
@@ -453,12 +504,24 @@ export function WorkspaceClient({ initialSampleId }: { initialSampleId?: string 
         />
       )}
 
-      {activeTab === 'help' && (
-        <HelpSetupPanel
-          aiConfigured={aiConfigured}
-          configuredModel={configuredModel}
-          onRefreshHealth={refreshHealth}
-          onBackToWorkspace={() => setActiveTab(analysis ? 'evidence' : 'intake')}
+      {activeTab === 'questions' && analysis && (
+        <QuestionsPanel
+          key={analysis.analysisId}
+          projectLabel={analysis.projectLabel}
+          questions={analysis.questions}
+          onUpdateQuestionText={handleUpdateQuestionText}
+          onInspectRequirement={jumpToRequirementEvidence}
+          onOpenCommunicationAssistant={() => setActiveTab('communication')}
+        />
+      )}
+
+      {activeTab === 'communication' && analysis && (
+        <ClientCommunicationPanel
+          key={analysis.analysisId}
+          drafts={analysis.communicationDrafts}
+          onUpdateDrafts={handleUpdateCommunicationDrafts}
+          onResetDrafts={handleResetCommunicationDrafts}
+          onBackToQuestions={() => setActiveTab('questions')}
         />
       )}
     </AppShell>

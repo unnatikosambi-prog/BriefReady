@@ -1,5 +1,6 @@
 export const PROJECT_DOMAINS = [
   'Website',
+  'E-commerce',
   'Web Application',
   'Mobile Application',
   'UI/UX',
@@ -194,6 +195,7 @@ export interface VerifiedRequirement {
   evidence: EvidenceMatchResult;
   vagueTermHits: string[];
   linkedContradictionIds: string[];
+  whyItMatters?: string;
 }
 
 export interface ConflictStatement {
@@ -243,6 +245,29 @@ export interface ClarificationQuestion {
   sourceOrigin: 'AMBIGUITY' | 'MISSING' | 'CONTRADICTION' | 'SCOPE_TENSION' | 'DOMAIN_CHECKLIST';
 }
 
+export type DeliverableGroup =
+  | 'CONFIRMED_DELIVERABLE'
+  | 'PENDING_CONFIRMATION'
+  | 'OPTIONAL_RECOMMENDATION';
+
+export interface DeliverablesChecklistItem {
+  id: string;
+  group: DeliverableGroup;
+  title: string;
+  description: string;
+  checked: boolean;
+  sourceQuote: string | null;
+  requirementId: string | null;
+  isExclusion?: boolean;
+}
+
+export interface ClientCommunicationDrafts {
+  messageText: string;
+  emailSubject: string;
+  emailBody: string;
+  generatedAt: string;
+}
+
 export type BriefSectionKey =
   | 'projectOverview'
   | 'confirmedObjectives'
@@ -253,6 +278,8 @@ export type BriefSectionKey =
   | 'deadlineAndMilestones'
   | 'responsibilities'
   | 'acceptanceCriteria'
+  | 'conditionalRequirements'
+  | 'futureScope'
   | 'unclearRequirements'
   | 'missingDecisions'
   | 'pendingDecisions';
@@ -297,8 +324,10 @@ export interface AnalysisResponse {
   requirements: VerifiedRequirement[];
   contradictionsAndTensions: ContradictionOrTension[];
   domainChecklist: DomainChecklistItem[];
+  deliverablesChecklist: DeliverablesChecklistItem[];
   questions: ClarificationQuestion[];
   brief: ProjectBrief;
+  communicationDrafts: ClientCommunicationDrafts;
   metrics: {
     totalFindings: number;
     confirmedCount: number;

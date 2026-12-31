@@ -1,6 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
-import { ArrowDown, ArrowRight } from 'lucide-react';
+import { ArrowDown, ArrowRight, PlayCircle } from 'lucide-react';
 import { LandingHeroPreview } from '@/components/LandingHeroPreview';
 import { LandingInteractiveDemo } from '@/components/LandingInteractiveDemo';
 
@@ -24,6 +24,38 @@ const UNSETTLED_POINTS = [
     term: 'Content responsibility',
     quote: 'Not mentioned in message',
     gap: 'Unclear who supplies bakery photography, pricing copy, domain access, and hosting setup.',
+  },
+];
+
+const THREE_STATES_GUIDE = [
+  {
+    state: 'Confirmed',
+    badgeCls: 'text-teal-900 bg-teal-50 border-teal-200',
+    dotCls: 'bg-teal-600',
+    plainMeaning: 'Clearly asked for by the client, using their exact words.',
+    example: '"Include our menu, contact details and a contact form."',
+    whyHelpful:
+      'Goes safely into your Confirmed Deliverables checklist and project brief without guesswork.',
+  },
+  {
+    state: 'Unclear',
+    badgeCls: 'text-amber-900 bg-amber-50 border-amber-200',
+    dotCls: 'bg-amber-500',
+    plainMeaning:
+      'Mentioned by the client, but too subjective, conditional, or urgent to build accurately yet.',
+    example: '"modern bakery website", "attractive", "ASAP"',
+    whyHelpful:
+      'Flags the exact phrase so you know which specific design or deadline questions to ask.',
+  },
+  {
+    state: 'Missing',
+    badgeCls: 'text-rose-900 bg-rose-50 border-rose-200',
+    dotCls: 'bg-rose-600',
+    plainMeaning:
+      'Important project decisions the client forgot to mention at all — never assumed as agreed.',
+    example: 'Page count, who provides bakery photos, hosting & domain ownership.',
+    whyHelpful:
+      'Turns blind spots into concrete clarification questions before you quote or commit to a date.',
   },
 ];
 
@@ -51,31 +83,37 @@ export default function LandingPage() {
             <span className="text-sm font-semibold tracking-tight text-white">BriefReady</span>
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7 text-xs font-medium text-slate-300">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-7 text-xs font-medium text-slate-300"
+          >
             <a href="#problem" className="hover:text-white transition-colors">
-              The problem
+              Why BriefReady
             </a>
             <a href="#how-it-works" className="hover:text-white transition-colors">
               How it works
             </a>
+            <a href="#watch-demo" className="hover:text-white transition-colors">
+              Watch demo
+            </a>
             <a href="#demo" className="hover:text-white transition-colors">
-              Interactive demo
+              Interactive example
             </a>
           </nav>
 
           <div className="flex items-center gap-3">
             <Link
-              href="/workspace"
+              href="/app"
               className="inline-flex items-center gap-1.5 rounded bg-[#0f766e] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#14b8a6] hover:text-slate-950 transition-colors"
             >
-              Try it now
+              Try BriefReady
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
         </div>
       </header>
 
-      {/* HERO SECTION — Full-Width Midnight Navy Editorial Composition */}
+      {/* HERO SECTION */}
       <section className="w-full bg-[#0a1628] text-[#faf8f4] border-b border-slate-800">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14 sm:py-20 lg:py-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
@@ -83,7 +121,7 @@ export default function LandingPage() {
             <div className="lg:col-span-6 space-y-6">
               <div className="inline-flex items-center gap-2 text-[11px] font-mono-code uppercase tracking-[0.14em] text-teal-300">
                 <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
-                Evidence-linked requirement verification
+                Client Requirement Clarification Workspace
               </div>
 
               <h1 className="font-display text-4xl sm:text-5xl lg:text-[3.45rem] font-medium leading-[1.08] tracking-tight text-[#faf8f4]">
@@ -91,34 +129,43 @@ export default function LandingPage() {
               </h1>
 
               <p className="text-base sm:text-[17px] leading-relaxed text-slate-300 max-w-xl">
-                Client requests are not always clear. BriefReady turns informal project messages into
-                evidence-linked requirements, actionable questions and structured project briefs.
+                Client requests rarely arrive complete. BriefReady turns messy emails, WhatsApp
+                notes, and voice transcripts into verified requirements, clear clarification
+                questions, an editable project brief, and ready-to-send client messages.
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
-                <a
-                  href="#demo"
+                <Link
+                  href="/app"
                   className="inline-flex items-center gap-2 rounded bg-[#0f766e] px-5 py-3 text-sm font-semibold text-white hover:bg-[#14b8a6] hover:text-slate-950 transition-colors"
                 >
-                  Explore BriefReady
-                  <ArrowDown className="h-4 w-4" />
-                </a>
-
-                <Link
-                  href="/workspace"
-                  className="inline-flex items-center gap-2 rounded border border-slate-600 bg-transparent px-5 py-3 text-sm font-semibold text-[#faf8f4] hover:border-teal-400 hover:text-teal-200 transition-colors"
-                >
-                  Try it now
+                  Try BriefReady
                   <ArrowRight className="h-4 w-4" />
                 </Link>
+
+                <a
+                  href="#watch-demo"
+                  className="inline-flex items-center gap-2 rounded border border-slate-600 bg-transparent px-5 py-3 text-sm font-semibold text-[#faf8f4] hover:border-teal-400 hover:text-teal-200 transition-colors"
+                >
+                  <PlayCircle className="h-4 w-4" />
+                  Watch demo
+                </a>
+
+                <a
+                  href="#demo"
+                  className="inline-flex items-center gap-1.5 px-2 py-3 text-xs font-medium text-slate-300 hover:text-white transition-colors"
+                >
+                  Explore interactive example
+                  <ArrowDown className="h-3.5 w-3.5" />
+                </a>
               </div>
 
               <div className="pt-4 border-t border-slate-800/90 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-400">
                 <span>Source-quote verification</span>
                 <span>·</span>
-                <span>Negation &amp; contradiction review</span>
+                <span>Contradiction &amp; exclusion checks</span>
                 <span>·</span>
-                <span>No silent assumptions</span>
+                <span>Never turns guesses into scope</span>
               </div>
             </div>
 
@@ -135,11 +182,16 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-12">
           <div className="max-w-3xl space-y-3">
             <span className="text-[11px] font-mono-code uppercase tracking-[0.14em] text-rose-700 font-medium">
-              The ambiguity trap
+              Why freelancers need BriefReady
             </span>
             <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-tight text-slate-950 leading-[1.15]">
               One vague message can lead to an entire project going wrong.
             </h2>
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              Clients usually know what outcome they want, not how to specify scope. If you start
+              designing or coding before catching ambiguity, contradictions, or unmentioned details,
+              you end up doing unpaid revisions or missing launch deadlines.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
@@ -157,9 +209,8 @@ export default function LandingPage() {
               </blockquote>
 
               <p className="text-xs leading-relaxed text-slate-600 pt-2">
-                A message like this expresses an intention without defining executable project scope.
-                When freelancers guess the missing pieces, expectations diverge before design or code
-                even starts.
+                Without a structured verification step, it is easy to overlook what is missing and
+                accidentally agree to unstated work.
               </p>
             </div>
 
@@ -182,6 +233,53 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* PLAIN-LANGUAGE BEGINNER EXPLANATION OF THE 3 STATES & OUTPUTS */}
+      <section id="what-you-get" className="w-full bg-[#f5f2eb] py-16 sm:py-20 border-b border-[#e5e1d8]">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-10">
+          <div className="max-w-3xl space-y-3">
+            <span className="text-[11px] font-mono-code uppercase tracking-[0.14em] text-teal-800 font-medium">
+              Built for every freelancer — zero jargon
+            </span>
+            <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-tight text-slate-950 leading-[1.15]">
+              Clear answers sorted into Confirmed, Unclear, and Missing.
+            </h2>
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+              Instead of dumping a generic summary, BriefReady checks every point against what the
+              client actually wrote and gives you four concrete deliverables before kickoff:
+              evidence-linked findings, an editable project brief, a separated deliverables
+              checklist, and ready-to-send client messages/emails.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {THREE_STATES_GUIDE.map((item) => (
+              <div
+                key={item.state}
+                className="border border-[#d9d4c9] bg-white p-6 space-y-3 flex flex-col justify-between"
+              >
+                <div className="space-y-3">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${item.badgeCls}`}
+                  >
+                    <span className={`h-2 w-2 rounded-full ${item.dotCls}`} />
+                    {item.state}
+                  </span>
+                  <p className="text-sm font-medium text-slate-950 leading-relaxed">
+                    {item.plainMeaning}
+                  </p>
+                  <p className="font-mono-code text-xs text-slate-600 bg-[#fcfbf8] border border-slate-200 px-3 py-2">
+                    {item.example}
+                  </p>
+                </div>
+                <p className="text-xs leading-relaxed text-slate-600 pt-2 border-t border-slate-100">
+                  {item.whyHelpful}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* HOW IT WORKS SECTION */}
       <section id="how-it-works" className="w-full bg-white py-16 sm:py-24 border-b border-[#e5e1d8]">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-12">
@@ -190,7 +288,7 @@ export default function LandingPage() {
               How BriefReady works
             </span>
             <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-tight text-slate-950 leading-[1.15]">
-              Structured clarity without losing the client&apos;s exact words.
+              Three steps from raw message to confident kickoff.
             </h2>
           </div>
 
@@ -205,15 +303,14 @@ export default function LandingPage() {
                   Paste the client&apos;s original message.
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600">
-                  Drop in an email, WhatsApp thread, or chat note alongside the project domain. The
-                  source text stays untouched verbatim.
+                  Drop in an email, WhatsApp thread, or Hinglish note and choose the project
+                  domain (Website, E-commerce, Mobile app, UI/UX, or Web app).
                 </p>
               </div>
 
-              {/* Miniature Visual: Raw Input Sheet */}
               <div className="rounded border border-[#e5e1d8] bg-white p-3.5 space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-mono-code text-slate-400">
-                  <span>DOMAIN: WEBSITE</span>
+                  <span>DOMAIN: E-COMMERCE / WEBSITE</span>
                   <span>PRESERVED</span>
                 </div>
                 <div className="space-y-1.5 pt-1">
@@ -231,34 +328,33 @@ export default function LandingPage() {
                   02 — REVIEW
                 </div>
                 <h3 className="text-lg font-semibold text-slate-950">
-                  Understand what is confirmed, unclear and missing.
+                  Inspect confirmed, unclear, missing &amp; conflicts.
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600">
-                  Every requirement is checked against the original text via exact, normalised,
-                  typo-tolerant, and Hinglish-aware verification.
+                  Every finding links back to its exact client phrase (including typo and
+                  Hinglish matches). Exclusions, future ideas, and contradictions are separated.
                 </p>
               </div>
 
-              {/* Miniature Visual: Evidence Trace */}
               <div className="rounded border border-[#e5e1d8] bg-white p-3.5 space-y-2 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-teal-800">
                     <span className="h-1.5 w-1.5 rounded-full bg-teal-600" />
                     CONFIRMED
                   </span>
-                  <span className="font-mono-code text-[10px] text-slate-500">Exact match</span>
+                  <span className="font-mono-code text-[10px] text-slate-500">Exact quote</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800">
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                    UNCLEAR
+                    UNCLEAR / FUTURE
                   </span>
-                  <span className="font-mono-code text-[10px] text-slate-500">Vague wording</span>
+                  <span className="font-mono-code text-[10px] text-slate-500">Needs clarity</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-rose-800">
                     <span className="h-1.5 w-1.5 rounded-full bg-rose-600" />
-                    MISSING
+                    MISSING / CONFLICT
                   </span>
                   <span className="font-mono-code text-[10px] text-slate-500">Open decision</span>
                 </div>
@@ -272,29 +368,72 @@ export default function LandingPage() {
                   03 — PREPARE
                 </div>
                 <h3 className="text-lg font-semibold text-slate-950">
-                  Create an editable brief and prioritised questions.
+                  Export brief, check deliverables &amp; message client.
                 </h3>
                 <p className="text-sm leading-relaxed text-slate-600">
-                  Export a 10-section brief using only verified facts (&ldquo;To be confirmed&rdquo;
-                  for gaps) and copy ranked questions ready to send.
+                  Edit your structured project brief (&ldquo;To be confirmed&rdquo; for gaps), track
+                  confirmed vs. pending deliverables, and copy a ready-to-send WhatsApp message or
+                  email.
                 </p>
               </div>
 
-              {/* Miniature Visual: Brief + Questions */}
               <div className="rounded border border-[#e5e1d8] bg-white p-3.5 space-y-2 text-[11px]">
                 <div className="font-semibold text-slate-900 border-b border-slate-100 pb-1">
-                  Project Brief Draft
+                  Deliverables &amp; Client Assistant
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Deliverables</span>
+                  <span>Confirmed scope</span>
                   <span className="text-teal-700 font-medium">Verified</span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Deadlines</span>
-                  <span className="italic text-slate-400">To be confirmed</span>
+                  <span>Message / Email draft</span>
+                  <span className="text-teal-700 font-medium">Ready to copy</span>
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* WATCH DEMO SECTION (Embedded Explainer Video from public/ assets) */}
+      <section id="watch-demo" className="w-full py-16 sm:py-24 bg-[#0b1628] text-[#faf8f4] border-b border-slate-800">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 space-y-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div className="space-y-2 max-w-2xl">
+              <span className="text-[11px] font-mono-code uppercase tracking-[0.14em] text-teal-300 font-medium">
+                Watch Demo
+              </span>
+              <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-tight text-[#faf8f4]">
+                See the full workflow inside BriefReady.
+              </h2>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+                Watch how a raw bakery client inquiry moves from paste to evidence-linked audit,
+                deliverables checklist, project brief, and ready-to-send client message.
+              </p>
+            </div>
+
+            <Link
+              href="/app"
+              className="inline-flex items-center gap-2 self-start md:self-auto rounded bg-[#0f766e] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#14b8a6] hover:text-slate-950 transition-colors shrink-0"
+            >
+              Try BriefReady yourself
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+
+          <div className="rounded-md border border-slate-700 bg-[#07101f] overflow-hidden shadow-sm">
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              poster="/briefready-demo-poster.png"
+              className="w-full aspect-video bg-[#07101f]"
+              aria-label="BriefReady product walkthrough video"
+            >
+              <source src="/briefready-demo.webm" type="video/webm" />
+              Your browser does not support embedded HTML5 video. You can open BriefReady directly
+              to explore the live workspace.
+            </video>
           </div>
         </div>
       </section>
@@ -304,7 +443,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-8">
           <div className="max-w-3xl space-y-3">
             <span className="text-[11px] font-mono-code uppercase tracking-[0.14em] text-teal-800 font-medium">
-              Interactive product demonstration
+              Interactive product example
             </span>
             <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-tight text-slate-950 leading-[1.15]">
               Inspect how findings link back to exact client wording.
@@ -327,15 +466,15 @@ export default function LandingPage() {
             Clarity before commitment.
           </h2>
           <p className="text-sm sm:text-base leading-relaxed text-slate-300 max-w-xl mx-auto">
-            Paste your real client message, inspect the evidence behind every requirement, and send
-            prioritised clarification questions before quoting or writing code.
+            Paste your real client message, inspect the evidence behind every requirement, edit
+            your project brief, and send clear follow-up messages before writing code.
           </p>
           <div className="pt-2">
             <Link
-              href="/workspace"
+              href="/app"
               className="inline-flex items-center gap-2.5 rounded bg-[#0f766e] px-6 py-3.5 text-sm font-semibold text-white hover:bg-[#14b8a6] hover:text-slate-950 transition-colors"
             >
-              Start with your client request.
+              Try BriefReady
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -351,11 +490,14 @@ export default function LandingPage() {
             <span>Built by Unnati Kosambi &amp; Chintvi Shah</span>
           </div>
           <div className="flex items-center gap-5">
-            <a href="#demo" className="hover:text-slate-200 transition-colors">
-              Interactive demo
+            <a href="#watch-demo" className="hover:text-slate-200 transition-colors">
+              Watch demo
             </a>
-            <Link href="/workspace" className="text-teal-300 hover:text-teal-200 transition-colors">
-              Open workspace →
+            <a href="#demo" className="hover:text-slate-200 transition-colors">
+              Interactive example
+            </a>
+            <Link href="/app" className="text-teal-300 hover:text-teal-200 transition-colors">
+              Try BriefReady →
             </Link>
           </div>
         </div>

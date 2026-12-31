@@ -1,4 +1,10 @@
-import type { DomainChecklistItem, ProjectDomain, VerifiedRequirement } from '../types';
+import type {
+  ContradictionOrTension,
+  DeliverablesChecklistItem,
+  DomainChecklistItem,
+  ProjectDomain,
+  VerifiedRequirement,
+} from '../types';
 
 interface ChecklistTemplateEntry {
   area: string;
@@ -47,6 +53,43 @@ const DOMAIN_CHECKLIST_TEMPLATES: Record<ProjectDomain, ChecklistTemplateEntry[]
       area: 'Acceptance criteria',
       description: 'Measurable definition of done (performance targets, SEO checks, browser QA).',
       matchPattern: /\b(?:lighthouse|90\+|acceptance|definition\s+of\s+done|score|speed\s+target)\b/i,
+    },
+  ],
+  'E-commerce': [
+    {
+      area: 'Product management',
+      description: 'Catalog structure, variants (size/weight/flavor), custom attributes, and admin catalog updates.',
+      matchPattern: /\b(?:product\s+management|product\s+categories|catalog|menu|variants?|sku|products?)\b/i,
+    },
+    {
+      area: 'Cart',
+      description: 'Add/remove items, quantity controls, guest cart persistence, and promo/coupon support.',
+      matchPattern: /\b(?:cart|shopping\s+cart|basket|bag|coupon|promo)\b/i,
+    },
+    {
+      area: 'Checkout',
+      description: 'Single-page or multi-step checkout, guest checkout vs account login, and customer address capture.',
+      matchPattern: /\b(?:checkout|billing\s+address|delivery\s+address|guest\s+checkout)\b/i,
+    },
+    {
+      area: 'Payment requirements',
+      description: 'Payment methods (UPI, Stripe, Razorpay, Cash on Delivery) and tax/invoice rules.',
+      matchPattern: /\b(?:payment|cod|cash\s+on\s+delivery|upi|stripe|razorpay|gateway|tax|gst)\b/i,
+    },
+    {
+      area: 'Shipping',
+      description: 'Delivery zones, flat/weight shipping rates, pickup options, and tracking updates.',
+      matchPattern: /\b(?:shipping|delivery|zone|pincode|dispatch|live\s+delivery\s+tracking)\b/i,
+    },
+    {
+      area: 'Inventory',
+      description: 'Stock quantity tracking, out-of-stock handling, and low-stock alerts.',
+      matchPattern: /\b(?:inventory|stock|availability|out\s+of\s+stock|sku\s+count)\b/i,
+    },
+    {
+      area: 'Order management',
+      description: 'Order status workflow, notifications, cancellations/refunds, and admin order view.',
+      matchPattern: /\b(?:order\s+management|order\s+status|orders?|refund|invoice|notification)\b/i,
     },
   ],
   'Web Application': [
@@ -276,4 +319,117 @@ export function buildDomainChecklist(
       userNote: '',
     };
   });
+}
+
+/**
+ * Generates an actionable Deliverables Checklist (Part 12) strictly separating:
+ * 1. Confirmed Deliverables (verified confirmed requirements only, never assumptions/recommendations)
+ * 2. Pending Confirmations (unclear, conditional, future, missing, or contradicted scope)
+ * 3. Optional Recommendations (domain-aware suggestions absent from the client's message)
+ */
+export function buildDeliverablesChecklist(
+  domain: ProjectDomain,
+  requirements: VerifiedRequirement[],
+  contradictions: ContradictionOrTension[],
+  domainChecklist: DomainChecklistItem[]
+): DeliverablesChecklistItem[] {
+  const items: DeliverablesChecklistItem[] = [];
+
+  // 1. Confirmed deliverables (strictly evidence-verified immediate commitments)
+  const confirmedDeliverableReqs = requirements.filter(
+    (req) =>
+      req.classification === 'CONFIRMED' &&
+      !req.isExclusion &&
+      req.temporalScope !== 'CONDITIONAL' &&
+      req.temporalScope !== 'FUTURE' &&
+      req.evidence.verified &&
+      req.reviewStatus !== 'FLAGGED_UNSUPPORTED' &&
+      req.reviewStatus !== 'POLARITY_ALERT' &&
+      req.linkedContradictionIds.length === 0 &&
+      (req.category === 'Deliverables' ||
+        req.category === 'Functionality' ||
+        req.category === 'Design' ||
+        req.category === 'Technical constraints' ||
+        req.category === 'Acceptance criteria')
+  );
+
+  for (const req of confirmedDeliverableReqs) {
+    items.push({
+      id: `deliv-conf-${req.id}`,
+      group: 'CONFIRMED_DELIVERABLE',
+      title: req.title,
+      description: req.explanation,
+      checked: false,
+      sourceQuote: req.evidence.matchedText ?? req.evidence.proposedQuote,
+      requirementId: req.id,
+    });
+  }
+
+  // 2. Pending confirmations (contradictions, conditional/future items, unclear/missing requirements)
+  for (const conflict of contradictions) {
+    items.push({
+      id: `deliv-pend-conflict-${conflict.id}`,
+      group: 'PENDING_CONFIRMATION',
+      title: `Resolve conflict: ${conflict.title}`,
+      description: conflict.clarificationQuestion,
+      checked: false,
+      sourceQuote: `"${conflict.statementA.quote}" vs. "${conflict.statementB.quote}"`,
+      requirementId: conflict.affectedRequirementIds[0] ?? null,
+    });
+  }
+
+  const pendingReqs = requirements.filter(
+    (req) =>
+      req.classification === 'UNCLEAR' ||
+      req.classification === 'MISSING' ||
+      req.temporalScope === 'CONDITIONAL' ||
+      req.temporalScope === 'FUTURE' ||
+      req.reviewStatus === 'FLAGGED_UNSUPPORTED' ||
+      req.reviewStatus === 'POLARITY_ALERT'
+  );
+
+  for (const req of pendingReqs) {
+    if (
+      req.linkedContradictionIds.length > 0 &&
+      items.some((i) => i.requirementId === req.id && i.group === 'PENDING_CONFIRMATION')
+    ) {
+      continue;
+    }
+    const detail =
+      req.ambiguityReason ??
+      req.missingDecision ??
+      (req.temporalScope === 'FUTURE'
+        ? 'Deferred / Phase 2 mention — confirm whether excluded from v1.'
+        : req.temporalScope === 'CONDITIONAL'
+          ? 'Conditional requirement — confirm gating criteria before scoping.'
+          : req.explanation);
+
+    items.push({
+      id: `deliv-pend-${req.id}`,
+      group: 'PENDING_CONFIRMATION',
+      title: req.title,
+      description: detail,
+      checked: false,
+      sourceQuote: req.evidence.matchedText ?? null,
+      requirementId: req.id,
+    });
+  }
+
+  // 3. Optional domain recommendations (clearly separate from client commitments)
+  const openDomainAreas = domainChecklist.filter(
+    (c) => c.status === 'MISSING_DECISION' || c.status === 'PARTIAL_OR_UNCLEAR'
+  );
+  for (const area of openDomainAreas) {
+    items.push({
+      id: `deliv-opt-${area.id}`,
+      group: 'OPTIONAL_RECOMMENDATION',
+      title: `${domain} recommendation: ${area.area}`,
+      description: `${area.description} (Recommended clarification — NOT a confirmed client deliverable.)`,
+      checked: false,
+      sourceQuote: area.sourceQuote,
+      requirementId: area.supportingRequirementIds[0] ?? null,
+    });
+  }
+
+  return items;
 }

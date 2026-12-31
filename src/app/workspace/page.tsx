@@ -1,11 +1,11 @@
-import React from 'react';
-import { WorkspaceClient } from '@/components/WorkspaceClient';
+import { redirect } from 'next/navigation';
 
-export default async function WorkspacePage({
+export default async function LegacyWorkspaceRedirectPage({
   searchParams,
 }: {
   searchParams: Promise<{ sample?: string }>;
 }) {
   const params = await searchParams;
-  return <WorkspaceClient initialSampleId={params?.sample} />;
+  const query = params?.sample ? `?sample=${encodeURIComponent(params.sample)}` : '';
+  redirect(`/app${query}`);
 }

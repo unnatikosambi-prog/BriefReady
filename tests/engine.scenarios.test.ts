@@ -683,4 +683,166 @@ describe('BriefReady 10+ Required Scenarios & Edge Cases', () => {
     expect(md).toContain('User edits / notes:');
     expect(md).toContain('Confirm whether case studies use PDF or HTML.');
   });
+
+  it('Scenario 13: E-commerce domain generates domain-specific checklist, separates Deliverables Checklist groups, and isolates Conditional & Future brief sections', () => {
+    const text =
+      'We need an online e-commerce store with product catalog and shopping cart. Add live delivery tracking only if budget allows, and maybe loyalty rewards in Phase 2.';
+    const result = runScenario(text, 'E-commerce', {
+      projectSummary: 'E-commerce catalog and cart with conditional delivery tracking and Phase 2 rewards.',
+      requirements: [
+        {
+          id: 'req-1',
+          title: 'Product catalog and shopping cart',
+          category: 'Functionality',
+          sourceQuote: 'product catalog and shopping cart',
+          classification: 'CONFIRMED',
+          isExclusion: false,
+          temporalScope: 'IMMEDIATE',
+          explanation: 'Core product catalog and cart requested.',
+          ambiguityReason: null,
+          missingDecision: null,
+          priority: 'HIGH',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-2',
+          title: 'Live delivery tracking',
+          category: 'Functionality',
+          sourceQuote: 'Add live delivery tracking only if budget allows',
+          classification: 'UNCLEAR',
+          isExclusion: false,
+          temporalScope: 'CONDITIONAL',
+          explanation: 'Gated on budget constraints.',
+          ambiguityReason: 'Depends on approved budget range.',
+          missingDecision: null,
+          priority: 'MEDIUM',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+        {
+          id: 'req-3',
+          title: 'Loyalty rewards program',
+          category: 'Functionality',
+          sourceQuote: 'maybe loyalty rewards in Phase 2',
+          classification: 'UNCLEAR',
+          isExclusion: false,
+          temporalScope: 'FUTURE',
+          explanation: 'Deferred to Phase 2.',
+          ambiguityReason: 'Not part of v1 build.',
+          missingDecision: null,
+          priority: 'LOW',
+          confidenceIndicator: 'HIGH',
+          clarificationQuestion: null,
+        },
+      ],
+      contradictionsAndTensions: [],
+    });
+
+    // All 7 Part 10 E-commerce areas must exist
+    const areaNames = result.domainChecklist.map((d) => d.area);
+    expect(areaNames).toContain('Product management');
+    expect(areaNames).toContain('Cart');
+    expect(areaNames).toContain('Checkout');
+    expect(areaNames).toContain('Payment requirements');
+    expect(areaNames).toContain('Shipping');
+    expect(areaNames).toContain('Inventory');
+    expect(areaNames).toContain('Order management');
+
+    // Deliverables Checklist separates Confirmed, Pending, Optional Recommendations strictly
+    const confirmedDeliv = result.deliverablesChecklist.filter(
+      (i) => i.group === 'CONFIRMED_DELIVERABLE'
+    );
+    const pendingDeliv = result.deliverablesChecklist.filter(
+      (i) => i.group === 'PENDING_CONFIRMATION'
+    );
+    const optionalDeliv = result.deliverablesChecklist.filter(
+      (i) => i.group === 'OPTIONAL_RECOMMENDATION'
+    );
+    expect(confirmedDeliv).toHaveLength(1);
+    expect(confirmedDeliv[0].title).toBe('Product catalog and shopping cart');
+    expect(pendingDeliv.some((p) => p.title.includes('Live delivery tracking'))).toBe(true);
+    expect(pendingDeliv.some((p) => p.title.includes('Loyalty rewards'))).toBe(true);
+    expect(optionalDeliv.some((o) => o.title.includes('Inventory'))).toBe(true);
+    expect(confirmedDeliv.some((c) => c.title.includes('recommendation'))).toBe(false);
+
+    // Brief separates Conditional requirements and Future scope
+    const condSection = result.brief.sections.find((s) => s.key === 'conditionalRequirements');
+    const futureSection = result.brief.sections.find((s) => s.key === 'futureScope');
+    expect(condSection?.clientStatedFacts[0].text).toContain('Live delivery tracking');
+    expect(futureSection?.clientStatedFacts[0].text).toContain('Loyalty rewards program');
+  });
+
+  it('Scenario 14: Client Communication Assistant creates grounded Option 1 Message and Option 2 Email respecting exclusions', () => {
+    const text =
+      "Hi, I need a modern website for my bakery. Include our menu and a contact form. Don't include online payments for now.";
+    const result = runScenario(
+      text,
+      'Website',
+      {
+        projectSummary: 'Bakery website with menu and contact form; payments excluded.',
+        requirements: [
+          {
+            id: 'req-1',
+            title: 'Bakery menu and contact form',
+            category: 'Deliverables',
+            sourceQuote: 'Include our menu and a contact form',
+            classification: 'CONFIRMED',
+            isExclusion: false,
+            temporalScope: 'IMMEDIATE',
+            explanation: 'Menu and contact form explicitly stated.',
+            ambiguityReason: null,
+            missingDecision: null,
+            priority: 'HIGH',
+            confidenceIndicator: 'HIGH',
+            clarificationQuestion: null,
+          },
+          {
+            id: 'req-2',
+            title: 'Online payments excluded for v1',
+            category: 'Functionality',
+            sourceQuote: "Don't include online payments for now",
+            classification: 'CONFIRMED',
+            isExclusion: true,
+            temporalScope: 'EXCLUDED',
+            explanation: 'Online payments explicitly excluded.',
+            ambiguityReason: null,
+            missingDecision: null,
+            priority: 'MEDIUM',
+            confidenceIndicator: 'HIGH',
+            clarificationQuestion: null,
+          },
+          {
+            id: 'req-3',
+            title: 'Target launch timeline',
+            category: 'Deadline',
+            sourceQuote: null,
+            classification: 'MISSING',
+            isExclusion: false,
+            temporalScope: 'UNSPECIFIED',
+            explanation: 'No date mentioned.',
+            ambiguityReason: null,
+            missingDecision: 'Confirm target launch date.',
+            priority: 'HIGH',
+            confidenceIndicator: 'HIGH',
+            clarificationQuestion: {
+              question: 'What target date are you aiming to launch the bakery website?',
+              whyItMatters: 'Aligns sprint schedule before quoting.',
+            },
+          },
+        ],
+        contradictionsAndTensions: [],
+      },
+      'Golden Crumb Bakery'
+    );
+
+    expect(result.communicationDrafts.messageText).toContain('Golden Crumb Bakery');
+    expect(result.communicationDrafts.messageText).toContain('Online payments excluded for v1');
+    expect(result.communicationDrafts.messageText).toContain(
+      'What target date are you aiming to launch the bakery website?'
+    );
+    expect(result.communicationDrafts.emailSubject).toContain('Golden Crumb Bakery');
+    expect(result.communicationDrafts.emailBody).toContain('Key Scope & Delivery Decisions:');
+    expect(result.communicationDrafts.emailBody).toContain('Kept out of v1 scope');
+  });
 });

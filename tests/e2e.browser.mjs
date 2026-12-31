@@ -256,8 +256,22 @@ async function runE2E() {
     await page.getByText('01 — PASTE').waitFor();
     await page.getByText('02 — REVIEW').waitFor();
     await page.getByText('03 — PREPARE').waitFor();
+    await page.getByText(/Built for every freelancer/i).waitFor();
+    await page.getByRole('heading', { name: /Clear answers sorted into Confirmed, Unclear, and Missing\./i }).waitFor();
+    await page.getByRole('heading', { name: /See the full workflow inside BriefReady\./i }).waitFor();
     await page.getByText(/Pre-verified sample demonstration — not live AI output/i).waitFor();
     await page.getByRole('heading', { name: /Clarity before commitment\./i }).waitFor();
+
+    // Verify embedded Watch Demo video & poster assets are served cleanly from public/
+    const videoRes = await page.request.get(`${BASE_URL}/briefready-demo.webm`);
+    assert.equal(videoRes.status(), 200, 'Embedded demo video /briefready-demo.webm must be served with HTTP 200');
+    const posterRes = await page.request.get(`${BASE_URL}/briefready-demo-poster.png`);
+    assert.equal(posterRes.status(), 200, 'Demo poster image /briefready-demo-poster.png must return HTTP 200');
+
+    // Verify legacy /workspace redirects seamlessly to /app
+    await page.goto(`${BASE_URL}/workspace`, { waitUntil: 'networkidle' });
+    await page.waitForURL('**/app');
+    await page.goto(BASE_URL, { waitUntil: 'networkidle' });
 
     // Test interactive demo clicking on Landing Page
     const demoSection = page.locator('#demo');
@@ -282,19 +296,26 @@ async function runE2E() {
       await page.waitForTimeout(150);
     }
 
-    // Navigate from Landing Final CTA to /workspace
-    await page.getByRole('link', { name: /Start with your client request\./i }).click();
-    await page.waitForURL('**/workspace');
+    // Navigate from Landing Try BriefReady CTA to /app
+    await page.getByRole('link', { name: /^Try BriefReady$/i }).first().click();
+    await page.waitForURL('**/app');
     await page.getByRole('heading', { name: /New requirement clarification/i }).waitFor();
-    console.log('✓ Phase 0 passed: Landing page composition, interactive bakery demo, and /workspace navigation');
+    console.log('✓ Phase 0 passed: Landing page Watch Demo video, beginner guide, interactive example, and /app navigation');
 
     // ============================================================
-    // PHASE A: Real unmocked Intake, Atomic Example Switch & MISSING_API_KEY
+    // PHASE A: Real unmocked /app Intake, Atomic Example Switch & No Dev Setup UI
     // ============================================================
     if (process.env.E2E_SCREENSHOT_DIR) {
       await page.waitForTimeout(220);
-      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v3-workspace-intake-desktop.png'), fullPage: false });
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v4-app-intake-desktop.png'), fullPage: false });
     }
+
+    // Verify no developer API Setup tab exists in the freelancer interface
+    assert.equal(
+      await page.getByText(/Help \/ API Setup/i).count(),
+      0,
+      'Freelancer UI must NOT expose a developer API Setup tab'
+    );
 
     // Verify no technical pre-analysis stat dashboard clutters Intake before analysis
     assert.equal(
@@ -310,18 +331,19 @@ async function runE2E() {
       'Recent Analyses section must remain hidden until at least one real analysis completes'
     );
 
-    // Verify workflow indicator shows connected 4 stages
+    // Verify workflow indicator shows connected 5 stages
     const workflowNav = page.locator('nav[aria-label="Workflow progress"]');
     await workflowNav.getByText('Request Intake').waitFor();
     await workflowNav.getByText('Requirement Analysis').waitFor();
     await workflowNav.getByText('Evidence Review').waitFor();
-    await workflowNav.getByText('Project Brief').waitFor();
+    await workflowNav.getByText('Brief & Checklist').waitFor();
+    await workflowNav.getByText('Client Communication').waitFor();
 
     // Verify no horizontal overflow on desktop
     const desktopOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth
     );
-    assert.equal(desktopOverflow, false, 'Workspace desktop layout should have zero horizontal overflow');
+    assert.equal(desktopOverflow, false, 'App desktop layout should have zero horizontal overflow');
 
     // Test <5 char validation hint and disabled button
     const textarea = page.locator('#client-request-textarea');
@@ -333,44 +355,39 @@ async function runE2E() {
       'Analyse button must be disabled for < 5 characters'
     );
 
-    // Test atomic example switching: load Hinglish (Mobile Application) -> switch to Vague Bakery (Website)
+    // Test atomic example switching including E-commerce -> Bakery Website Request
     await page.getByRole('button', { name: /Example requests/i }).click();
-    await page.getByRole('button', { name: /Hinglish WhatsApp Brief/i }).click();
-    assert.equal(await page.locator('#project-label-input').inputValue(), 'Kirana Delivery App');
+    await page.getByRole('button', { name: /E-commerce Online Store/i }).click();
+    assert.equal(await page.locator('#project-label-input').inputValue(), 'Artisan Bakery Storefront');
     assert.equal(
-      await page.getByRole('radio', { name: 'Mobile Application', exact: true }).getAttribute('aria-checked'),
+      await page.getByRole('radio', { name: 'E-commerce', exact: true }).getAttribute('aria-checked'),
       'true',
-      'Loading Hinglish example must update domain to Mobile Application'
+      'Loading E-commerce example must select E-commerce domain'
     );
 
     await page.getByRole('button', { name: /Example requests/i }).click();
-    await page.getByRole('button', { name: /Vague Bakery Website/i }).click();
+    await page.getByRole('button', { name: /Bakery Website Request/i }).click();
     assert.equal(
       await page.locator('#project-label-input').inputValue(),
       'Artisan Bakery Site',
       'Switching examples must replace previous project name'
     );
     assert.equal(
-      await page.getByRole('radio', { name: 'Website', exact: true }).getAttribute('aria-checked'),
+      await page.getByRole('radio', { name: 'Website development', exact: true }).getAttribute('aria-checked'),
       'true',
       'Switching examples must replace previous project domain'
     );
 
-    // Test real unmocked 503 MISSING_API_KEY error & Setup Guide link
+    // Test real unmocked 503 MISSING_API_KEY error shows freelancer-friendly message cleanly
     await page.getByRole('button', { name: /Analyse Request/i }).click();
-    const errorAlert = page.locator('[role="alert"]', { hasText: 'Analysis failed' });
+    const errorAlert = page.locator('[role="alert"]', { hasText: 'Analysis unavailable' });
     await errorAlert.waitFor({ timeout: 10000 });
     const alertText = await errorAlert.innerText();
     assert(
       alertText.includes('MISSING_API_KEY'),
       `Expected MISSING_API_KEY alert when unconfigured, got: ${alertText}`
     );
-
-    await page.getByRole('button', { name: /Open API setup guide/i }).click();
-    await page.getByRole('heading', { name: /API & Workspace Setup/i }).waitFor();
-    await page.getByRole('button', { name: /Back to/i }).click();
-    await page.getByRole('heading', { name: /New requirement clarification/i }).waitFor();
-    console.log('✓ Phase A passed: Intake, validation, atomic example switching, MISSING_API_KEY & Help Setup verified');
+    console.log('✓ Phase A passed: /app intake, no dev setup tab, E-commerce domain, atomic examples, & 503 handling verified');
 
     // ============================================================
     // PHASE B: Full E2E UI workflow driven by real pipeline engine
@@ -402,12 +419,12 @@ async function runE2E() {
 
     await page.locator('#project-label-input').fill('Audit Verification Site');
     await page.locator('#project-context-input').fill('Client intake email');
-    await page.getByRole('radio', { name: 'Website', exact: true }).click();
+    await page.getByRole('radio', { name: 'Website development', exact: true }).click();
     await textarea.fill(complexRequest);
 
     // Check error cleared on edit
     assert.equal(
-      await page.locator('[role="alert"]', { hasText: 'Analysis failed' }).count(),
+      await page.locator('[role="alert"]', { hasText: 'Analysis unavailable' }).count(),
       0,
       'Error banner must clear on text edit'
     );
@@ -499,9 +516,17 @@ async function runE2E() {
     const desktopSidebar = page.locator('aside').first();
     await desktopSidebar.getByText(/Recent Analyses \(Session\)/i).waitFor();
 
-    // 9. Navigate via sidebar to Domain Checklist (Improvement C)
-    await desktopSidebar.getByRole('button', { name: /Domain checklist/i }).click();
-    await page.getByText(/recommended clarification areas \/ missing decisions/i).waitFor();
+    // 9. Navigate via sidebar to Deliverables Checklist (Part 12 separation + check-off + Domain coverage)
+    await desktopSidebar.getByRole('button', { name: /Deliverables checklist/i }).click();
+    await page.getByText(/1\. Confirmed deliverables/i).waitFor();
+    await page.getByText(/2\. Pending confirmations/i).waitFor();
+    await page.getByText(/3\. Optional Website recommendations/i).waitFor();
+
+    // Check off confirmed deliverable item and verify persistence
+    const delivCheckbox = page.locator('input[type="checkbox"]').first();
+    await delivCheckbox.check();
+    assert.equal(await delivCheckbox.isChecked(), true);
+
     const pagesStatusSelect = page.locator('#status-chk-website-1');
     assert.equal(
       await pagesStatusSelect.inputValue(),
@@ -512,9 +537,13 @@ async function runE2E() {
     await page.locator('#new-checklist-area').fill('Analytics tracking');
     await page.locator('#new-checklist-desc').fill('Confirm GA4 or Plausible preference.');
     await page.getByRole('button', { name: /Add item/i }).click();
-    await page.getByText('Analytics tracking').waitFor();
+    await page.locator('input[value="Analytics tracking"]').waitFor();
+    if (process.env.E2E_SCREENSHOT_DIR) {
+      await page.waitForTimeout(180);
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v4-app-checklist-desktop.png'), fullPage: false });
+    }
 
-    // Test "Inspect in source" link from Checklist
+    // Test "Inspect in source" link from Deliverables Checklist
     await page.getByRole('button', { name: /Inspect in source/i }).first().click();
     await page.getByRole('heading', { name: /Original client request/i }).waitFor();
 
@@ -537,13 +566,44 @@ async function runE2E() {
       'Clipboard must receive edited questions text'
     );
 
-    // 11. Navigate via sidebar to Editable Project Brief (12 sections), verify edits & export
+    // 10B. Open Client Communication Assistant from Questions & test Message + Email
+    await page.getByRole('button', { name: /Draft Message \/ Email/i }).click();
+    await page.getByRole('heading', { name: /Ready to clarify things with your client\?/i }).waitFor();
+    await page.getByText(/Turn unanswered questions into professional client communications\./i).waitFor();
+
+    const msgBox = page.locator('#comm-message-editor');
+    const initialMsg = await msgBox.inputValue();
+    assert(
+      initialMsg.includes('Updated Q1: Confirm 3 vs 5 pages for launch?'),
+      'Communication message draft must incorporate updated clarification questions'
+    );
+    await msgBox.fill(`${initialMsg}\nPS: Reply whenever convenient.`);
+    await page.getByRole('button', { name: /Copy Message/i }).click();
+    await page.getByText('Copied Message').waitFor();
+    assert((await page.evaluate(() => navigator.clipboard.readText())).includes('Reply whenever convenient.'));
+
+    await page.getByRole('button', { name: /Option 2 — Email/i }).click();
+    const emailSubject = page.locator('#comm-email-subject');
+    assert((await emailSubject.inputValue()).includes('Audit Verification Site'));
+    await emailSubject.fill('Clarification needed — Audit Site Scope');
+    await page.getByRole('button', { name: /Copy Email/i }).click();
+    await page.getByText('Copied Email').waitFor();
+    if (process.env.E2E_SCREENSHOT_DIR) {
+      await page.waitForTimeout(180);
+      await page.screenshot({ path: path.join(process.env.E2E_SCREENSHOT_DIR, 'v4-app-comm-email.png'), fullPage: false });
+    }
+    const copiedEmail = await page.evaluate(() => navigator.clipboard.readText());
+    assert(copiedEmail.includes('Subject: Clarification needed — Audit Site Scope'));
+
+    // 11. Navigate via sidebar to Editable Project Brief (14 sections), verify edits & export
     await desktopSidebar.getByRole('button', { name: /Project brief/i }).click();
     await page.getByText('5. Design requirements').waitFor();
     await page.getByText('6. Constraints and exclusions').waitFor();
-    await page.getByText('10. Unclear requirements').waitFor();
-    await page.getByText('11. Missing decisions').waitFor();
-    await page.getByText('12. Pending client confirmations').waitFor();
+    await page.getByText('10. Conditional requirements').waitFor();
+    await page.getByText('11. Future scope').waitFor();
+    await page.getByText('12. Unclear requirements').waitFor();
+    await page.getByText('13. Missing decisions').waitFor();
+    await page.getByText('14. Pending client confirmations').waitFor();
     await page.getByText('To be confirmed.').first().waitFor();
     await page.locator('input[aria-label="Brief document title"]').fill('Audit Site — Edited Title');
     await page.locator('#brief-edit-confirmedDeliverables').fill('Freelancer note: Awaiting page count confirmation.');
@@ -621,7 +681,7 @@ async function runE2E() {
     }
 
     const mobileHeader = page.locator('header').first();
-    for (const viewName of ['Project brief', 'Clarification questions', 'Domain checklist', 'Evidence review']) {
+    for (const viewName of ['Deliverables checklist', 'Project brief', 'Clarification questions', 'Client communication', 'Evidence review']) {
       await mobileHeader.getByRole('button', { name: /Toggle workspace navigation/i }).click();
       await mobileHeader.getByRole('button', { name: new RegExp(viewName, 'i') }).click();
       await page.waitForTimeout(120);

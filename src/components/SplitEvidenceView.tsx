@@ -59,6 +59,7 @@ interface SplitEvidenceViewProps {
   onJumpToQuestions: () => void;
   onJumpToChecklist?: () => void;
   onJumpToBrief?: () => void;
+  onJumpToCommunication?: () => void;
 }
 
 export function SplitEvidenceView({
@@ -69,6 +70,7 @@ export function SplitEvidenceView({
   onJumpToQuestions,
   onJumpToChecklist,
   onJumpToBrief,
+  onJumpToCommunication,
 }: SplitEvidenceViewProps) {
   const [filterMode, setFilterMode] = useState<FilterMode>('ALL');
   const [overlayMode, setOverlayMode] = useState<SourceOverlayMode>('FINDINGS');
@@ -326,6 +328,15 @@ export function SplitEvidenceView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onJumpToCommunication && (
+            <button
+              type="button"
+              onClick={onJumpToCommunication}
+              className="inline-flex items-center gap-1.5 rounded border border-teal-700 bg-white px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-50 cursor-pointer"
+            >
+              Draft Client Message
+            </button>
+          )}
           {onJumpToBrief && (
             <button
               type="button"
@@ -838,6 +849,11 @@ export function SplitEvidenceView({
                               &ldquo;{req.evidence.proposedQuote}&rdquo;
                             </span>
                           </p>
+                        ) : req.classification === 'MISSING' ? (
+                          <p className="text-xs text-slate-600 italic">
+                            No supporting phrase exists because this information was not provided
+                            in the client&apos;s request.
+                          </p>
                         ) : (
                           <p className="text-xs text-slate-500 italic">
                             Not stated in the original client request.
@@ -845,16 +861,58 @@ export function SplitEvidenceView({
                         )}
                       </div>
 
-                      {/* Suggested Clarification / Missing Decision */}
-                      {clarificationHint && req.classification !== 'CONFIRMED' && (
-                        <p className="text-xs leading-relaxed text-slate-700 break-words">
-                          <span className="font-semibold text-slate-900">
-                            {req.classification === 'MISSING'
-                              ? 'Suggested clarification (missing decision): '
-                              : 'Suggested clarification: '}
-                          </span>
-                          {clarificationHint}
-                        </p>
+                      {/* Part 9 Complete Structured Details: Why it matters, What needs clarification, Suggested client question */}
+                      {(req.classification !== 'CONFIRMED' ||
+                        req.reviewStatus === 'FLAGGED_UNSUPPORTED' ||
+                        req.reviewStatus === 'POLARITY_ALERT' ||
+                        req.linkedContradictionIds.length > 0) && (
+                        <div className="space-y-1.5 text-xs leading-relaxed text-slate-700 break-words">
+                          {req.whyItMatters && (
+                            <p>
+                              <span className="font-semibold text-slate-900">Why it matters: </span>
+                              {req.whyItMatters}
+                            </p>
+                          )}
+                          {(req.ambiguityReason || req.missingDecision) && (
+                            <p>
+                              <span className="font-semibold text-slate-900">
+                                What needs clarification:{' '}
+                              </span>
+                              {req.ambiguityReason ?? req.missingDecision}
+                            </p>
+                          )}
+                          {questionByReqId.get(req.id) && (
+                            <div className="flex items-start justify-between gap-2 pt-0.5">
+                              <p className="text-teal-950">
+                                <span className="font-semibold">Suggested client question: </span>
+                                &ldquo;{questionByReqId.get(req.id)}&rdquo;
+                              </p>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleCopy(questionByReqId.get(req.id)!, `req-q-${req.id}`);
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-800 hover:text-teal-950 shrink-0 cursor-pointer"
+                              >
+                                {copiedId === `req-q-${req.id}` ? (
+                                  <Check className="h-3 w-3" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )}
+                                {copiedId === `req-q-${req.id}` ? 'Copied' : 'Copy'}
+                              </button>
+                            </div>
+                          )}
+                          {!questionByReqId.get(req.id) && clarificationHint && (
+                            <p>
+                              <span className="font-semibold text-slate-900">
+                                Suggested clarification:{' '}
+                              </span>
+                              {clarificationHint}
+                            </p>
+                          )}
+                        </div>
                       )}
 
                       {req.classificationOverridden && req.overrideReason && (
@@ -1153,12 +1211,21 @@ export function SplitEvidenceView({
                 </dd>
               </div>
               <div className="flex justify-between gap-2 pt-1 border-t border-slate-200/70">
-                <dt className="text-slate-500">Engine model</dt>
-                <dd className="font-mono-code text-[11px] text-slate-700 text-right">
-                  {analysis.modelUsed}
+                <dt className="text-slate-500">Status</dt>
+                <dd className="text-[11px] font-medium text-teal-800 text-right">
+                  Verified against source
                 </dd>
               </div>
             </dl>
+            {onJumpToCommunication && (
+              <button
+                type="button"
+                onClick={onJumpToCommunication}
+                className="w-full mt-2 rounded border border-teal-700 bg-white px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-50 transition-colors cursor-pointer"
+              >
+                Open Client Communication Assistant →
+              </button>
+            )}
           </section>
         </aside>
       </div>

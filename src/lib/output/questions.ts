@@ -25,6 +25,25 @@ const CATEGORY_DEFAULT_WHY: Record<string, string> = {
   'Acceptance criteria': 'Establishes objective definition of done for final sign-off.',
 };
 
+export function deriveWhyItMattersForRequirement(req: VerifiedRequirement): string {
+  if (req.reviewStatus === 'POLARITY_ALERT') {
+    return 'Negated wording was detected around this feature; confirming exclusion prevents building unwanted scope or leaving it ambiguous.';
+  }
+  if (req.reviewStatus === 'FLAGGED_UNSUPPORTED') {
+    return 'This extraction lacked verbatim source support, so it must be verified directly with the client rather than assumed.';
+  }
+  if (req.temporalScope === 'CONDITIONAL' || req.temporalScope === 'FUTURE') {
+    return 'Separating conditional or Phase 2 requests from agreed v1 deliverables prevents uncompensated scope creep and delays.';
+  }
+  if (req.ambiguityReason) {
+    return req.ambiguityReason;
+  }
+  return (
+    CATEGORY_DEFAULT_WHY[req.category] ??
+    'Resolves scope ambiguity before quoting, designing, or writing code.'
+  );
+}
+
 function buildDefaultQuestionForRequirement(req: VerifiedRequirement): {
   question: string;
   whyItMatters: string;
