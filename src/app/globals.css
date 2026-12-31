@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f7f8fa;
+  --bg-paper: #ffffff;
+  --bg-rail: #0b1628;
+  --bg-rail-hover: #13233d;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --accent-teal: #0d9488;
+  --accent-teal-dark: #0f766e;
+  --status-confirmed-bg: #ecfdf5;
+  --status-confirmed-text: #065f46;
+  --status-confirmed-border: #a7f3d0;
+  --status-unclear-bg: #fffbeb;
+  --status-unclear-text: #92400e;
+  --status-unclear-border: #fde68a;
+  --status-missing-bg: #fff1f2;
+  --status-missing-text: #9f1239;
+  --status-missing-border: #fecdd3;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: "Inter", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-mono-code {
+  font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Crisp custom scrollbars for split-screen inspection */
+.brief-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.brief-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.brief-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+.brief-scroll::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}
