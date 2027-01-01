@@ -227,13 +227,14 @@ export function AppShell({
         </div>
       </div>
 
-      {/* Subtle Product Principle Footer */}
-      <div className="px-4 py-3.5 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed">
-        <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-300 mb-0.5">
-          Evidence Guardrail
+      {/* Subtle Product Principle & Oversight Disclosure */}
+      <div className="px-4 py-3 border-t border-slate-800/80 text-[11px] text-slate-400 leading-relaxed space-y-1">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-300">
+          Evidence &amp; AI Disclosure
         </div>
         <p className="text-[11px] text-slate-400">
-          Never confuse assumptions with client-confirmed requirements.
+          AI-assisted extraction verified against source text. Human review stays final; requests
+          are not stored permanently.
         </p>
       </div>
     </div>

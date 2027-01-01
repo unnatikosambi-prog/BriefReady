@@ -484,12 +484,15 @@ export default function LandingPage() {
       {/* Minimal Editorial Footer */}
       <footer className="bg-[#07101f] border-t border-slate-800/80 text-slate-400 text-xs">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div>
+          <div className="text-center sm:text-left">
             <span className="font-semibold text-slate-200">BriefReady</span>
             <span className="mx-2 text-slate-600">·</span>
             <span>Built by Unnati Kosambi &amp; Chintvi Shah</span>
+            <span className="block sm:inline text-[11px] text-slate-500 sm:ml-2">
+              · AI-assisted analysis verified deterministically · Human review required · Stateless session
+            </span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-5 shrink-0">
             <a href="#watch-demo" className="hover:text-slate-200 transition-colors">
               Watch demo
             </a>

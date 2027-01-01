@@ -4,6 +4,8 @@
 
 BriefReady is an evidence-linked client requirement clarification and project briefing workspace for freelancers, designers, developers, and small digital agencies. Rather than acting as a generic chatbot or turning guesses into client commitments, BriefReady preserves the client's original wording verbatim and separates **Confirmed** requirements, **Unclear** phrasing, **Missing** decisions, **Explicit exclusions**, **Conditional / Future scope**, and **Contradictions / Scope tensions**.
 
+- **Live Deployment Link:** Pending public GitHub push & Vercel deployment (configure required server variables in Vercel below to obtain the live `https://*.vercel.app` link).
+
 ---
 
 ## Core Workflow & Features
@@ -22,8 +24,7 @@ BriefReady is an evidence-linked client requirement clarification and project br
 3. **Structured AI Extraction & Usage Protection (`@google/genai` + `src/lib/server/guard.ts`)**
    - Server-side extraction via `POST /api/analyze` using Google Gemini (`gemini-3.5-flash-lite` by default, configurable via `GEMINI_MODEL`) with `maxOutputTokens` budget (default `3072`), `application/json` `responseSchema`, and strict **Zod** validation (`src/lib/schemas.ts`, 5,000-character max input).
    - Server-only `GEMINI_API_KEY` protection: never exposed to client bundles, responses, or logs.
-   - Public abuse & quota protection: hashed-IP per-minute rate limiting (`BRIEFREADY_IP_LIMIT_PER_MIN`), global daily request budget (`BRIEFREADY_DAILY_BUDGET`), concurrent in-flight deduplication, SHA-256 ephemeral caching (`10 min` TTL, storing derived JSON extractions without retaining raw client messages), and optional **Upstash Redis REST** (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) for distributed rate limits across Vercel serverless instances.
-   - Zero developer API setup UI is exposed to freelancer end users.
+   - Public abuse & quota protection: hashed-IP per-minute rate limiting (`BRIEFREADY_IP_LIMIT_PER_MIN`), global daily request budget (`BRIEFREADY_DAILY_BUDGET`), concurrent in-flight deduplication, SHA-256 ephemeral caching (`10 min` TTL, storing derived JSON extractions without retaining raw client messages), and **Upstash Redis REST** (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) for distributed rate limits across Vercel serverless instances.
 
 4. **4-Tier Evidence Verification Engine & Classification Guardrails**
    - Checks every AI-proposed `sourceQuote` against the preserved client wording and computes character offsets `[startIndex, endIndex]`:
@@ -56,43 +57,85 @@ BriefReady is an evidence-linked client requirement clarification and project br
 
 ---
 
-## Technology Stack
+## System Architecture & Key Technical Decisions
 
-- **Framework:** Next.js 15 (App Router) + React 19 + TypeScript
-- **Styling:** Tailwind CSS v4 + `@fontsource/newsreader`, `@fontsource/plus-jakarta-sans`, `@fontsource/jetbrains-mono`
-- **Validation:** Zod (`src/lib/schemas.ts`)
-- **AI Extraction:** Google Gemini API (`@google/genai`, default model `gemini-3.5-flash-lite`)
-- **Icons:** `lucide-react`
-- **Testing:** Vitest (`tests/*.test.ts`) + Playwright headless Edge E2E (`tests/e2e.browser.mjs`)
-- **Deployment Target:** Vercel (serverless Next.js App Router + `public/` static assets)
+See [docs/architecture.md](docs/architecture.md) for the full pipeline diagram.
+
+- **Decoupled AI Extraction vs. Deterministic Verification:** Rather than trusting raw LLM classifications, Gemini returns candidate findings with verbatim quotations, and TypeScript modules (`evidence.ts`, `classification.ts`, `contradictions.ts`, `checklists.ts`, `brief.ts`) verify every quote, block unverified confirmations, enforce polarity checks, and build the brief deterministically.
+- **Strict JSON Schema + Zod Validation (`gemini.ts`, `schemas.ts`):** Uses Google Gemini `responseSchema` alongside Zod runtime validation; malformed/empty AI output returns an honest error (`502`) rather than fabricated results.
+- **REST-Based Distributed Guard for Serverless (`guard.ts`):** Uses HTTPS `fetch()` calls to Upstash Redis REST `/pipeline` (`INCR` + `EXPIRE`) instead of persistent TCP connections so IP rate limits and the global daily budget work reliably across Vercel serverless invocations.
+- **Separation of Client Facts & Freelancer Edits (`brief.ts`, `BriefEditorPanel.tsx`):** Verified quotations render separately from editable notes so manual edits never overwrite what the client actually wrote.
 
 ---
 
-## Local Setup & Deployment (Maintainers)
+## APIs, AI Models, Libraries & AI Assistance Disclosure
+
+- **AI Model & Provider:** Google Gemini API via `@google/genai` SDK (`gemini-3.5-flash-lite` default, configurable via `GEMINI_MODEL`).
+- **Rate Limiting / Budget API:** Upstash Redis REST API (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`).
+- **Frameworks & Libraries:** Next.js 15 (App Router), React 19, TypeScript 5.8, Tailwind CSS v4, Zod 3.24, `lucide-react`, `@fontsource/newsreader`, `@fontsource/plus-jakarta-sans`, `@fontsource/jetbrains-mono`.
+- **Testing Tooling:** Vitest (`tests/*.test.ts`) and Playwright Core (`playwright-core` + headless Edge in `tests/e2e.browser.mjs`).
+- **AI Assistance Disclosure:** AI coding assistance was used during engineering, UI iteration, and test scaffolding alongside manual architectural review, deterministic guardrail verification, and end-to-end QA testing. No AI-generated requirement is presented to end users without deterministic source-quote checking and explicit human oversight controls.
+
+---
+
+## Privacy, Security, Accessibility & Human Oversight
+
+- **API Key Isolation:** `GEMINI_API_KEY` and `UPSTASH_REDIS_REST_TOKEN` are accessed strictly server-side (`src/lib/ai/gemini.ts`, `src/lib/server/guard.ts`). No secret keys use `NEXT_PUBLIC_`, and sanitized server logs redact credentials (`AIza...`, `Bearer ...`).
+- **Privacy & Minimal Retention:** Client requests are processed transiently without a permanent database; the optional 10-minute duplicate extraction cache indexes requests via SHA-256 hash (`buildExtractionCacheKey`), and client IPs are hashed daily via SHA-256 (`hashClientIp`) before rate limiting.
+- **Accessibility:** Semantic landmarks (`nav`, `main`, `aside`, `article`), `<label>` and `aria-label` associations, keyboard-activatable source highlight spans (`tabIndex={0}`, `Enter`/`Space`), text badges accompanying all status colors, and responsive desktop/tablet/mobile layouts without horizontal overflow.
+- **Human Oversight:** Every finding surfaces its verification method (`EXACT`, `NORMALISED`, `TYPO_TOLERANT`, `HINGLISH_AWARE`, or `NO_RELIABLE_MATCH`) and requires human confirmation (`Approve`, `Confirm`, `Unclear`, `Missing`, `Exclusion`). Items lacking verifiable quotes disable `Confirm` and `Exclusion`.
+
+---
+
+## Local Setup & Vercel Deployment
 
 1. Install dependencies:
    ```bash
    npm install
    ```
-2. Configure server-side environment variables in gitignored `.env.local` (never commit keys or put real keys in `.env.example`):
+2. Create gitignored `.env.local` from `.env.example` (never commit `.env.local` or put real keys in `.env.example`):
    ```env
    GEMINI_API_KEY=your_google_ai_studio_key
    GEMINI_MODEL=gemini-3.5-flash-lite
+   GEMINI_MAX_OUTPUT_TOKENS=3072
+   BRIEFREADY_IP_LIMIT_PER_MIN=8
+   BRIEFREADY_DAILY_BUDGET=250
+   UPSTASH_REDIS_REST_URL=your_upstash_redis_rest_url
+   UPSTASH_REDIS_REST_TOKEN=your_upstash_redis_rest_token
    ```
-3. Verify types, automated unit/scenario tests, production build, and browser E2E:
+3. Run automated verification checks:
    ```bash
    npm run typecheck
    npm test
    npm run build
    npm run test:e2e
    ```
-4. Start the development server:
+4. Start locally:
    ```bash
    npm run dev
    ```
-   Open **http://localhost:3000** (landing page) and click **Try BriefReady** to enter `/app`.
+   Open **http://localhost:3000** -> click **Try BriefReady** -> `/app`.
+5. **Vercel Deployment:**
+   - Push to GitHub (`git remote add origin ... && git push -u origin master`), confirm `.env.local` is untracked.
+   - Import the repo in Vercel and add `GEMINI_API_KEY`, `GEMINI_MODEL`, `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN` under **Project Settings -> Environment Variables**.
+   - Deploy and check `/api/health` confirms `"aiConfigured": true` and `"persistentRateLimitConfigured": true`.
 
-5. **Vercel Deployment:** Connect repository in Vercel, add server environment variables `GEMINI_API_KEY` and `GEMINI_MODEL=gemini-3.5-flash-lite` in Project Settings -> Environment Variables, and deploy. Note `maxDuration = 60` is configured on `/api/analyze`.
+---
+
+## Known Limitations & Realistic Future Roadmap
+
+See [docs/testing-and-limitations.md](docs/testing-and-limitations.md) for testing details.
+
+- **Current Limitations:**
+  - **Stateless MVP:** Refreshing or closing the browser clears session analyses and manual edits unless copied or exported (`.md` / Print).
+  - **Curated Hinglish Dictionary:** `HINGLISH_AWARE` uses a deterministic bilingual lexicon; uncommon regional idioms outside it fall back cleanly to `NO_RELIABLE_MATCH` for human review.
+  - **Quote Presence vs. Semantic Nuance:** Verifying exact phrase positions checks local polarity/conditional cues, but nuanced sarcasm or distant cross-paragraph dependencies still require human judgement.
+  - **No Auto-Sending:** Email/WhatsApp drafts are deliberately copy-and-paste to stay within MVP boundaries.
+  - **Silent Demo Asset:** `public/briefready-demo.webm` is a silent captioned product walkthrough video without spoken narration.
+- **Realistic Future Roadmap:**
+  - Optional encrypted/opt-in shareable client clarification links where clients can answer questions directly.
+  - Expanded Hinglish and multilingual normalization dictionaries with configurable agency terminology.
+  - Agency/team brief templates and PDF styling presets exported directly with client approval timestamps.
 
 ---
 
@@ -100,6 +143,6 @@ BriefReady is an evidence-linked client requirement clarification and project br
 
 **Team:** Unnati Kosambi & Chintvi Shah (We Code Coders Hackathon)
 
-- **Unnati Kosambi:** Requirement classification design, Gemini extraction prompt & Zod schemas, vague-term lexicon, 4-tier evidence verification engine, negation/contradiction guardrails, communication draft logic, and automated scenario test suite.
-- **Chintvi Shah:** Editorial UI design, landing page & Watch Demo composition, AppShell navigation rail, `/app` intake workspace, three-pane evidence inspection, deliverables checklist separation, project brief editor, and Client Communication Assistant UI.
+- **Unnati Kosambi:** Requirement classification design, Gemini extraction prompt & Zod schemas, vague-term lexicon, 4-tier evidence verification engine, negation/contradiction guardrails, server API protection & Upstash Redis rate limiting, communication draft logic, and automated scenario/API tests.
+- **Chintvi Shah:** Editorial UI design, landing page & Watch Demo composition, AppShell navigation rail, `/app` intake workspace, three-pane evidence inspection, deliverables checklist separation, 14-section brief editor, and Client Communication Assistant UI.
 - **Shared:** System architecture, `/api/analyze` integration, browser E2E testing, debugging, deployment preparation, and documentation.
